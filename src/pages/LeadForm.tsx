@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
@@ -15,6 +15,34 @@ export default function LeadForm() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    const savedData = localStorage.getItem('leadFormData');
+    const savedStep = localStorage.getItem('leadFormStep');
+    if (savedData) {
+      try {
+        setFormData(JSON.parse(savedData));
+      } catch (e) {
+        console.error('Error loading saved lead data', e);
+      }
+    }
+    if (savedStep) {
+      const stepNum = parseInt(savedStep, 10);
+      if (!isNaN(stepNum)) setStep(stepNum);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!submitted) {
+      try {
+        localStorage.setItem('leadFormData', JSON.stringify(formData));
+        localStorage.setItem('leadFormStep', step.toString());
+      } catch (e) {
+        // Silently fail if localStorage quota exceeded, but don't crash
+        console.warn('LocalStorage quota exceeded, progress may not be saved.', e);
+      }
+    }
+  }, [formData, step, submitted]);
 
   const handleNext = () => {
     let isValid = true;
@@ -144,6 +172,8 @@ export default function LeadForm() {
          throw new Error(`Failed to submit: ${response.status} ${errorText}`);
       }
 
+      localStorage.removeItem('leadFormData');
+      localStorage.removeItem('leadFormStep');
       setSubmitted(true);
     } catch (error: any) {
       console.error(error);
