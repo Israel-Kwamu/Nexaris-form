@@ -219,14 +219,14 @@ export default function AdminDashboard() {
               <div className="space-y-6">
                 <div>
                   <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Business Details</h3>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Company:</strong> {selectedLead.businessName || 'N/A'}</p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Phone:</strong> {selectedLead.phoneNumber || 'N/A'}</p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Contact via:</strong> {selectedLead.preferredContactMethod || 'N/A'}</p>
+                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Company:</strong> <span className="font-bold text-white">{selectedLead.businessName || 'N/A'}</span></p>
+                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Phone:</strong> <span className="font-bold text-white">{selectedLead.countryCode ? selectedLead.countryCode + ' ' : ''}{selectedLead.phoneNumber || 'N/A'}</span></p>
+                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Contact via:</strong> <span className="font-bold text-white">{selectedLead.preferredContactMethod || 'N/A'}</span></p>
                 </div>
                 <div>
                   <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Business Overview</h3>
-                  <p className="text-[#888] mb-4"><strong className="text-[#e0e0e0]">What they do:</strong> <br/>{selectedLead.whatDoesBusinessDo || 'N/A'}</p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Unique value:</strong> <br/>{selectedLead.uniqueAboutBusiness || 'N/A'}</p>
+                  <p className="text-[#888] mb-4"><strong className="text-[#e0e0e0]">What they do:</strong> <br/><span className="font-bold text-white">{selectedLead.whatDoesBusinessDo || 'N/A'}</span></p>
+                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Unique value:</strong> <br/><span className="font-bold text-white">{selectedLead.uniqueAboutBusiness || 'N/A'}</span></p>
                 </div>
                 <div>
                   <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Features & Scope</h3>
@@ -241,7 +241,7 @@ export default function AdminDashboard() {
               <div className="space-y-6">
                 <div>
                   <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Design & Technicals</h3>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Has Logo:</strong> {selectedLead.hasLogo || 'N/A'}</p>
+                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Has Logo:</strong> <span className="font-bold text-white">{selectedLead.hasLogo || 'N/A'}</span></p>
                   {selectedLead.logoFile && (
                     <div className="my-3">
                        <strong className="text-[#e0e0e0] block mb-2 text-sm">Logo Uploaded:</strong>
@@ -252,7 +252,7 @@ export default function AdminDashboard() {
                        )}
                     </div>
                   )}
-                  <p className="text-[#888] mb-2"><strong className="text-[#e0e0e0]">Content Needs:</strong> {selectedLead.contentNeeds || 'N/A'}</p>
+                  <p className="text-[#888] mb-2"><strong className="text-[#e0e0e0]">Content Needs:</strong> <span className="font-bold text-white">{selectedLead.contentNeeds || 'N/A'}</span></p>
                   <div className="flex flex-wrap gap-2">
                     {selectedLead.stylePreferences?.map((s: string) => (
                       <span key={s} className="px-2 py-1 bg-[#111] border border-[#c5a059]/30 text-xs text-[#e0e0e0]">{s}</span>
@@ -261,9 +261,9 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Budget & Timeline</h3>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Budget:</strong> {selectedLead.budget || 'N/A'}</p>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Launch Date:</strong> {selectedLead.launchDate || 'N/A'}</p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Readiness:</strong> {selectedLead.projectReadiness || 'N/A'}</p>
+                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Budget:</strong> <span className="font-bold text-white">{selectedLead.budget || 'N/A'}</span></p>
+                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Launch Date:</strong> <span className="font-bold text-white">{selectedLead.launchDate || 'N/A'}</span></p>
+                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Readiness:</strong> <span className="font-bold text-white">{selectedLead.projectReadiness || 'N/A'}</span></p>
                 </div>
                 
                 <div className="p-4 bg-[#c5a059]/5 border border-[#c5a059]/20">

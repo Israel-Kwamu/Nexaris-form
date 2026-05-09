@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField } from '../components/FormFields';
+import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
 
 export default function LeadForm() {
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<any>({
-      fullName: '', businessName: '', email: '', phoneNumber: '', preferredContactMethod: '',
+      fullName: '', businessName: '', email: '', phoneNumber: '', countryCode: '+1', preferredContactMethod: '',
       whatDoesBusinessDo: '', describeProducts: '', targetAudience: '', uniqueAboutBusiness: '',
       projectPurpose: [], visitorActions: [], projectFeatures: [],
       hasLogo: '', logoFile: '', logoFileName: '', stylePreferences: [], ownDomain: '', contentNeeds: '',
@@ -44,7 +44,7 @@ export default function LeadForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.budget || !formData.projectReadiness || !formData.agreeDeposit) {
-      setTouched(prev => ({ ...prev, budget: true, projectReadiness: true }));
+      setTouched(prev => ({ ...prev, budget: true, projectReadiness: true, agreeDeposit: true }));
       return;
     }
     setIsSubmitting(true);
@@ -96,6 +96,16 @@ export default function LeadForm() {
 
   return (
     <div className="min-h-screen bg-[#000] text-[#e0e0e0] font-sans flex flex-col md:flex-row relative selection:bg-[#c5a059] selection:text-black">
+      {/* Global Progress Bar */}
+      <div className="absolute top-0 left-0 w-full h-[2px] bg-[#111] z-50">
+        <motion.div 
+          className="h-full bg-[#c5a059]"
+          initial={{ width: '20%' }}
+          animate={{ width: `${(step / 5) * 100}%` }}
+          transition={{ duration: 0.5, ease: 'easeInOut' }}
+        />
+      </div>
+
       {/* Left Sidebar */}
       <div className="w-full md:w-5/12 lg:w-4/12 bg-[#050505] p-8 md:p-12 lg:p-16 flex flex-col justify-between border-b md:border-b-0 md:border-r border-[#111] md:h-screen md:sticky md:top-0">
         <div>
@@ -147,7 +157,15 @@ export default function LeadForm() {
                     <InputField label="Full Name" name="fullName" value={formData.fullName} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.fullName && !formData.fullName ? "Full name is required" : ""} required />
                     <InputField label="Business Name" name="businessName" value={formData.businessName} onChange={handleChange} onBlur={handleBlur} />
                     <InputField label="Email Address" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.email && !formData.email ? "Email is required" : ""} type="email" required />
-                    <InputField label="Phone Number" name="phoneNumber" value={formData.phoneNumber} onChange={handleChange} onBlur={handleBlur} type="tel" />
+                    <PhoneField 
+                      label="Phone Number" 
+                      name="phoneNumber" 
+                      value={formData.phoneNumber} 
+                      onChange={handleChange} 
+                      onBlur={handleBlur} 
+                      countryCode={formData.countryCode}
+                      onCountryCodeChange={(code) => setFormData((prev: any) => ({ ...prev, countryCode: code }))}
+                    />
                     <SelectField
                       label="Preferred Contact Method"
                       name="preferredContactMethod"
@@ -281,19 +299,31 @@ export default function LeadForm() {
 
                     <div 
                       className={`mt-10 p-6 border cursor-pointer transition-all duration-300 flex items-start gap-4 group 
-                        ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]/5' : 'border-[#222] hover:border-[#444] bg-transparent'}`}
-                      onClick={() => setFormData((prev: any) => ({ ...prev, agreeDeposit: !prev.agreeDeposit }))}
+                        ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]/5' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'border-red-500 bg-transparent' : 'border-[#222] hover:border-[#444] bg-transparent'}`}
+                      onClick={() => {
+                        setFormData((prev: any) => ({ ...prev, agreeDeposit: !prev.agreeDeposit }));
+                        setTouched((prev: any) => ({ ...prev, agreeDeposit: true }));
+                      }}
                     >
                         <div className={`w-5 h-5 mt-0.5 border flex-shrink-0 flex items-center justify-center transition-colors 
-                          ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]' : 'border-[#555]'}`}>
+                          ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'border-red-500' : 'border-[#555]'}`}>
                           {formData.agreeDeposit && <CheckCircle2 size={12} className="text-black" />}
                         </div>
                         <div>
-                          <p className={`text-sm font-light leading-relaxed ${formData.agreeDeposit ? 'text-[#c5a059]' : 'text-[#a0a0a0] group-hover:text-white'}`}>
+                          <p className={`text-sm font-light leading-relaxed ${formData.agreeDeposit ? 'text-[#c5a059]' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'text-red-500' : 'text-[#a0a0a0] group-hover:text-white'}`}>
                             I understand that projects require an upfront deposit before development begins.
                           </p>
                         </div>
                     </div>
+                    {touched.agreeDeposit && !formData.agreeDeposit && (
+                      <motion.p 
+                        initial={{ opacity: 0, y: -5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+                      >
+                        You must agree to the deposit terms to proceed.
+                      </motion.p>
+                    )}
                   </div>
                 )}
               </motion.div>

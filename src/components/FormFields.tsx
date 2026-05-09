@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { CheckCircle2, ChevronDown, Upload } from 'lucide-react';
+import { motion } from 'motion/react';
 
-const inputClasses = "w-full px-0 py-3 bg-transparent border-b border-[#333] text-[#e0e0e0] font-light focus:ring-0 focus:border-[#c5a059] placeholder-[#444] transition-colors focus:outline-none";
+const inputClasses = "w-full px-0 py-3 bg-transparent border-b border-[#333] text-[#e0e0e0] font-medium focus:ring-0 focus:border-[#c5a059] placeholder-[#555] transition-colors focus:outline-none";
 
 interface InputFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -10,14 +11,132 @@ interface InputFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const InputField: React.FC<InputFieldProps> = ({ label, errorMessage, ...props }) => (
   <div className="mb-8 group">
-    <label className="block text-[10px] uppercase tracking-[0.2em] text-[#666] mb-2 font-sans group-focus-within:text-[#c5a059] transition-colors">{label}</label>
+    <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
     <input
       {...props}
       className={`${inputClasses} ${errorMessage ? "border-red-500" : ""}`}
     />
-    {errorMessage && <p className="text-red-500 text-[10px] mt-2 font-light tracking-wide">{errorMessage}</p>}
+    {errorMessage && (
+      <motion.p 
+        initial={{ opacity: 0, y: -5 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+      >
+        {errorMessage}
+      </motion.p>
+    )}
   </div>
 );
+
+export const PhoneField: React.FC<{
+  label: string;
+  errorMessage?: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
+  countryCode: string;
+  onCountryCodeChange: (code: string) => void;
+  name?: string;
+}> = ({ label, errorMessage, value, onChange, onBlur, countryCode, onCountryCodeChange, name }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const countryCodes = [
+    { code: '+1', label: 'US/CA (+1)' },
+    { code: '+44', label: 'UK (+44)' },
+    { code: '+61', label: 'AU (+61)' },
+    { code: '+91', label: 'IN (+91)' },
+    { code: '+49', label: 'DE (+49)' },
+    { code: '+33', label: 'FR (+33)' },
+    { code: '+81', label: 'JP (+81)' },
+    { code: '+86', label: 'CN (+86)' },
+    { code: '+55', label: 'BR (+55)' },
+    { code: '+52', label: 'MX (+52)' },
+    { code: '+27', label: 'ZA (+27)' },
+    { code: '+234', label: 'NG (+234)' },
+    { code: '+254', label: 'KE (+254)' },
+    { code: '+7', label: 'RU/KZ (+7)' },
+    { code: '+39', label: 'IT (+39)' },
+    { code: '+34', label: 'ES (+34)' },
+    { code: '+82', label: 'KR (+82)' },
+    { code: '+62', label: 'ID (+62)' },
+    { code: '+90', label: 'TR (+90)' },
+    { code: '+31', label: 'NL (+31)' },
+    { code: '+41', label: 'CH (+41)' },
+    { code: '+46', label: 'SE (+46)' },
+    { code: '+65', label: 'SG (+65)' },
+    { code: '+60', label: 'MY (+60)' },
+    { code: '+63', label: 'PH (+63)' },
+    { code: '+66', label: 'TH (+66)' },
+    { code: '+84', label: 'VN (+84)' },
+    { code: '+92', label: 'PK (+92)' },
+    { code: '+880', label: 'BD (+880)' },
+    { code: '+20', label: 'EG (+20)' },
+    { code: '+971', label: 'AE (+971)' },
+    { code: '+966', label: 'SA (+966)' },
+    { code: '+212', label: 'MA (+212)' },
+    { code: '+54', label: 'AR (+54)' },
+    { code: '+56', label: 'CL (+56)' },
+    { code: '+57', label: 'CO (+57)' },
+    { code: '+51', label: 'PE (+51)' },
+  ];
+
+  return (
+    <div className="mb-8 group relative z-10">
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+      <div className={`flex border-b ${errorMessage ? 'border-red-500' : 'border-[#333] focus-within:border-[#c5a059]'} transition-colors relative`}>
+        <div 
+          className="flex items-center gap-1 min-w-[80px] bg-transparent py-3 pr-2 cursor-pointer text-[#e0e0e0] font-light text-sm hover:text-white transition-colors"
+          onClick={() => setIsOpen(!isOpen)}
+        >
+          {countryCode} <ChevronDown size={14} className="text-[#666]" />
+        </div>
+        {isOpen && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} />
+            <motion.div 
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute top-full left-0 w-48 bg-[#1a1a1a] border border-[#333] mt-1 z-20 shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
+            >
+              <div className="max-h-48 overflow-y-auto px-2 py-2 custom-scrollbar">
+                {countryCodes.map(c => (
+                  <div
+                    key={c.code}
+                    className={`flex justify-between items-center p-3 text-sm cursor-pointer mb-1 rounded transition-all ${countryCode === c.code ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
+                    onClick={() => {
+                      onCountryCodeChange(c.code);
+                      setIsOpen(false);
+                    }}
+                  >
+                    <span>{c.label}</span>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          </>
+        )}
+        <input
+          className={`flex-1 px-2 py-3 bg-transparent text-[#e0e0e0] font-light focus:ring-0 placeholder-[#444] focus:outline-none`}
+          value={value}
+          onChange={onChange}
+          onBlur={onBlur}
+          name={name}
+          type="tel"
+          placeholder="Phone number"
+        />
+      </div>
+      {errorMessage && (
+        <motion.p 
+          initial={{ opacity: 0, y: -5 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+        >
+          {errorMessage}
+        </motion.p>
+      )}
+    </div>
+  );
+};
 
 interface TextAreaFieldProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: string;
@@ -26,13 +145,21 @@ interface TextAreaFieldProps extends React.TextareaHTMLAttributes<HTMLTextAreaEl
 
 export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessage, ...props }) => (
   <div className="mb-8 group">
-    <label className="block text-[10px] uppercase tracking-[0.2em] text-[#666] mb-2 font-sans group-focus-within:text-[#c5a059] transition-colors">{label}</label>
+    <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
     <textarea
       {...props}
       className={`${inputClasses} resize-none ${errorMessage ? "border-red-500" : ""}`}
       rows={3}
     />
-    {errorMessage && <p className="text-red-500 text-[10px] mt-2 font-light tracking-wide">{errorMessage}</p>}
+    {errorMessage && (
+      <motion.p 
+        initial={{ opacity: 0, y: -5 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+      >
+        {errorMessage}
+      </motion.p>
+    )}
   </div>
 );
 
@@ -41,14 +168,15 @@ export const MultiSelect: React.FC<{
   options: string[];
   selected: string[];
   onChange: (selected: string[]) => void;
-}> = ({ label, options, selected, onChange }) => {
+  errorMessage?: string;
+}> = ({ label, options, selected, onChange, errorMessage }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <div className="mb-8 relative z-20 group">
-      <label className="block text-[10px] uppercase tracking-[0.2em] text-[#666] mb-2 group-focus-within:text-[#c5a059] transition-colors">{label}</label>
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div
-        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent`}
+        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent ${errorMessage ? "border-red-500" : ""}`}
         onClick={(e) => {
           e.stopPropagation();
           setIsOpen(!isOpen);
@@ -60,12 +188,17 @@ export const MultiSelect: React.FC<{
       {isOpen && (
         <>
           <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} />
-          <div className="absolute top-full left-0 w-full bg-[#050505] border border-[#333] mt-2 z-20 flex flex-col shadow-2xl">
+          <motion.div 
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="absolute top-full left-0 w-full bg-[#1a1a1a] border border-[#333] mt-2 z-20 flex flex-col shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
+          >
             <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
             {options.map(option => (
                <div 
                  key={option} 
-                 className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059]' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'} `}
+                 className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'} `}
                  onClick={(e) => {
                    e.stopPropagation();
                    if (selected.includes(option)) {
@@ -82,17 +215,26 @@ export const MultiSelect: React.FC<{
                </div>
             ))}
           </div>
-          <div className="border-t border-[#333] p-4 bg-[#000]">
+          <div className="border-t border-[#333] p-4 bg-[#1a1a1a]">
              <button
                type="button"
-               className="w-full py-3 bg-[#111] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black transition-colors"
+               className="w-full py-3 bg-[#222] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black transition-all"
                onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}
              >
                Confirm Selection
              </button>
           </div>
-        </div>
+        </motion.div>
         </>
+      )}
+      {errorMessage && (
+        <motion.p 
+          initial={{ opacity: 0, y: -5 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+        >
+          {errorMessage}
+        </motion.p>
       )}
     </div>
   )
@@ -118,7 +260,7 @@ export const SelectField: React.FC<{
 
   return (
     <div className="mb-8 relative z-10 group">
-      <label className="block text-[10px] uppercase tracking-[0.2em] text-[#666] mb-2 font-sans group-focus-within:text-[#c5a059] transition-colors">{label}</label>
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div
         className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent ${errorMessage ? "border-red-500" : ""}`}
         onClick={(e) => {
@@ -136,7 +278,12 @@ export const SelectField: React.FC<{
             setIsOpen(false);
             if (onBlur) onBlur({ target: { name }});
           }} />
-          <div className="absolute top-full left-0 w-full bg-[#050505] border border-[#333] mt-2 z-20 flex flex-col shadow-2xl">
+          <motion.div 
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="absolute top-full left-0 w-full bg-[#1a1a1a] border border-[#333] mt-2 z-20 flex flex-col shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
+          >
             <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
               {options.map(option => {
                  const optValue = typeof option === 'string' ? option : option.value;
@@ -145,7 +292,7 @@ export const SelectField: React.FC<{
                  return (
                    <div 
                      key={optValue} 
-                     className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059]' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
+                     className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
                      onClick={(e) => {
                         e.stopPropagation();
                         onChange(optValue);
@@ -159,10 +306,10 @@ export const SelectField: React.FC<{
                  );
               })}
             </div>
-            <div className="border-t border-[#333] p-4 bg-[#000]">
+            <div className="border-t border-[#333] p-4 bg-[#1a1a1a]">
                <button
                  type="button"
-                 className="w-full py-3 bg-[#111] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black transition-colors"
+                 className="w-full py-3 bg-[#222] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black transition-all"
                  onClick={(e) => {
                    e.stopPropagation();
                    setIsOpen(false);
@@ -172,10 +319,18 @@ export const SelectField: React.FC<{
                  Confirm Selection
                </button>
             </div>
-          </div>
+          </motion.div>
         </>
       )}
-      {errorMessage && <p className="text-red-500 text-[10px] mt-2 font-light tracking-wide">{errorMessage}</p>}
+      {errorMessage && (
+        <motion.p 
+          initial={{ opacity: 0, y: -5 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+        >
+          {errorMessage}
+        </motion.p>
+      )}
     </div>
   )
 }
@@ -201,7 +356,7 @@ export const FileUploadField: React.FC<{
 
   return (
     <div className="mb-8 group">
-      <label className="block text-[10px] uppercase tracking-[0.2em] text-[#666] mb-2 font-sans group-focus-within:text-[#c5a059] transition-colors">{label}</label>
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div 
         className={`w-full p-6 border border-dashed ${isDragActive ? 'border-[#c5a059] bg-[#c5a059]/5' : errorMessage ? 'border-red-500 bg-transparent' : 'border-[#333] hover:border-[#555] bg-transparent'} rounded-none flex items-center justify-center flex-col cursor-pointer transition-all`}
         onDragOver={(e) => { e.preventDefault(); setIsDragActive(true); }}
@@ -237,7 +392,15 @@ export const FileUploadField: React.FC<{
            </div>
         )}
       </div>
-      {errorMessage && <p className="text-red-500 text-[10px] mt-2 font-light tracking-wide">{errorMessage}</p>}
+      {errorMessage && (
+        <motion.p 
+          initial={{ opacity: 0, y: -5 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+        >
+          {errorMessage}
+        </motion.p>
+      )}
     </div>
   );
 }
