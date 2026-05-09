@@ -1,0 +1,334 @@
+import React, { useState } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField } from '../components/FormFields';
+
+export default function LeadForm() {
+  const [step, setStep] = useState(1);
+  const [formData, setFormData] = useState<any>({
+      fullName: '', businessName: '', email: '', phoneNumber: '', preferredContactMethod: '',
+      whatDoesBusinessDo: '', describeProducts: '', targetAudience: '', uniqueAboutBusiness: '',
+      projectPurpose: [], visitorActions: [], projectFeatures: [],
+      hasLogo: '', logoFile: '', logoFileName: '', stylePreferences: [], ownDomain: '', contentNeeds: '',
+      budget: '', launchDate: '', projectReadiness: '', agreeDeposit: false
+  });
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleNext = () => {
+    // Basic step validation
+    if (step === 1 && (!formData.fullName || !formData.email)) {
+      setTouched(prev => ({ ...prev, fullName: true, email: true }));
+      return;
+    }
+    setStep((prev) => Math.min(prev + 1, 5));
+  }
+  const handleBack = () => setStep((prev) => Math.max(prev - 1, 1));
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+      setFormData(prev => ({...prev, [e.target.name]: e.target.value}));
+  }
+
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    setTouched(prev => ({ ...prev, [e.target.name]: true }));
+  }
+
+  const handleCheckboxChange = (value: string, field: string) => {
+      setFormData(prev => ({
+          ...prev,
+          [field]: prev[field].includes(value) ? prev[field].filter((item: string) => item !== value) : [...prev[field], value]
+      }));
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.budget || !formData.projectReadiness || !formData.agreeDeposit) {
+      setTouched(prev => ({ ...prev, budget: true, projectReadiness: true }));
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const response = await fetch('/api/leads', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(formData),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to submit');
+      }
+
+      setSubmitted(true);
+    } catch (error) {
+      alert("Failed to submit form. Please try again later.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  if (submitted) {
+    return (
+        <div className="min-h-screen flex items-center justify-center p-6 bg-[#000]">
+            <motion.div 
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-[#050505] p-12 text-center max-w-lg w-full border border-[#111]"
+            >
+                <div className="w-20 h-20 bg-[#c5a059]/10 rounded-full flex items-center justify-center mx-auto mb-8">
+                  <CheckCircle2 className="w-10 h-10 text-[#c5a059]" />
+                </div>
+                <h2 className="text-4xl font-serif text-white mb-4 tracking-tight">Received.</h2>
+                <p className="text-[#888] font-light leading-relaxed mb-8">Thank you for your interest. We'll review your project details and reach out via your preferred contact method shortly.</p>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="text-xs uppercase tracking-widest text-[#c5a059] hover:text-white transition-colors"
+                >
+                  Return Home
+                </button>
+            </motion.div>
+        </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#000] text-[#e0e0e0] font-sans flex flex-col md:flex-row relative selection:bg-[#c5a059] selection:text-black">
+      {/* Left Sidebar */}
+      <div className="w-full md:w-5/12 lg:w-4/12 bg-[#050505] p-8 md:p-12 lg:p-16 flex flex-col justify-between border-b md:border-b-0 md:border-r border-[#111] md:h-screen md:sticky md:top-0">
+        <div>
+          <h1 className="text-4xl md:text-5xl font-serif text-white mb-6 tracking-tight leading-tight">Project<br/>Inquiry.</h1>
+          <p className="text-sm text-[#888] font-light leading-relaxed max-w-xs">We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
+        </div>
+        
+        <div className="hidden md:block">
+          <div className="flex items-center gap-6 mb-10">
+            <div className="h-[1px] bg-[#222] flex-1"></div>
+            <span className="text-[#c5a059] font-mono text-sm tracking-widest">{String(step).padStart(2, '0')} / 05</span>
+          </div>
+          <div className="flex flex-col gap-5 border-l border-[#222] ml-1">
+            {['Client Info', 'Business Overview', 'Scope & Features', 'Design & Tech', 'Budget & Timeline'].map((s, i) => (
+              <div key={i} className={`text-[10px] uppercase tracking-[0.2em] transition-all duration-500 flex items-center ${step === i + 1 ? 'text-[#e0e0e0]' : 'text-[#444]'}`}>
+                 <div className={`w-8 h-[1px] mr-4 transition-all duration-500 ${step === i + 1 ? 'bg-[#c5a059]' : 'bg-transparent'}`}></div>
+                 {s}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Right Form Area */}
+      <div className="w-full md:w-7/12 lg:w-8/12 p-8 md:p-16 lg:p-24 xl:px-32 flex-1 relative bg-[#000]">
+        <div className="max-w-xl mx-auto w-full">
+          {/* Mobile Step Indicator */}
+          <div className="md:hidden flex items-center justify-between mb-12">
+              <span className="text-[#c5a059] font-mono text-xs tracking-widest">STEP {String(step).padStart(2, '0')} OF 05</span>
+              <div className="flex gap-2">
+                {[1, 2, 3, 4, 5].map(i => (
+                   <div key={i} className={`h-0.5 w-6 transition-colors duration-500 ${step === i ? 'bg-[#c5a059]' : 'bg-[#222]'}`}></div>
+                ))}
+              </div>
+          </div>
+
+          <form onSubmit={handleSubmit}>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={step}
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.3, ease: 'easeInOut' }}
+              >
+                {step === 1 && (
+                  <div>
+                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">01. Client Information</h2>
+                    <InputField label="Full Name" name="fullName" value={formData.fullName} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.fullName && !formData.fullName ? "Full name is required" : ""} required />
+                    <InputField label="Business Name" name="businessName" value={formData.businessName} onChange={handleChange} onBlur={handleBlur} />
+                    <InputField label="Email Address" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.email && !formData.email ? "Email is required" : ""} type="email" required />
+                    <InputField label="Phone Number" name="phoneNumber" value={formData.phoneNumber} onChange={handleChange} onBlur={handleBlur} type="tel" />
+                    <SelectField
+                      label="Preferred Contact Method"
+                      name="preferredContactMethod"
+                      value={formData.preferredContactMethod}
+                      options={['Email', 'WhatsApp', 'Phone Call']}
+                      onChange={(val) => setFormData((prev: any) => ({ ...prev, preferredContactMethod: val }))}
+                      placeholder="Select preferred contact method"
+                    />
+                  </div>
+                )}
+                
+                {step === 2 && (
+                  <div>
+                      <h2 className="text-xl font-serif text-white mb-10 tracking-wide">02. Business Overview</h2>
+                      <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} />
+                      <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} />
+                      <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} />
+                      <TextAreaField label="What makes your business unique?" name="uniqueAboutBusiness" value={formData.uniqueAboutBusiness} onChange={handleChange} />
+                  </div>
+                )}
+
+                {step === 3 && (
+                  <div>
+                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">03. Scope & Features</h2>
+                    
+                    <div className="mb-10">
+                      <label className="block text-[10px] uppercase tracking-[0.2em] text-[#666] mb-6">Main Purpose of the Website</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {['Business Website', 'E-commerce Store', 'Portfolio', 'Booking Website'].map(p => {
+                          const selected = formData.projectPurpose.includes(p);
+                          return (
+                            <div 
+                              key={p} 
+                              onClick={() => handleCheckboxChange(p, 'projectPurpose')}
+                              className={`p-5 border cursor-pointer transition-all duration-300 flex items-start justify-between group
+                                ${selected ? 'border-[#c5a059] bg-[#c5a059]/5' : 'border-[#222] hover:border-[#444] bg-transparent'}`}
+                            >
+                              <span className={`text-sm font-light ${selected ? 'text-[#c5a059]' : 'text-[#a0a0a0] group-hover:text-white'}`}>{p}</span>
+                              <div className={`w-4 h-4 mt-0.5 border flex items-center justify-center transition-colors ${selected ? 'border-[#c5a059] bg-[#c5a059]' : 'border-[#444]'}`}>
+                                {selected && <CheckCircle2 size={12} className="text-black" />}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <MultiSelect
+                      label="Required Features"
+                      options={['Contact Form', 'Online Payments', 'Shopping Cart', 'Product Uploads', 'Booking System', 'WhatsApp Chat', 'User Login', 'Blog Section', 'Testimonials', 'Gallery', 'SEO Setup', 'Admin Dashboard']}
+                      selected={formData.projectFeatures}
+                      onChange={(selected) => setFormData((prev: any) => ({ ...prev, projectFeatures: selected }))}
+                    />
+                  </div>
+                )}
+
+                {step === 4 && (
+                  <div>
+                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">04. Design & Technicals</h2>
+                    <SelectField
+                      label="Do you already have a logo?"
+                      name="hasLogo"
+                      value={formData.hasLogo}
+                      options={['Yes, I have one', 'No, I need one', 'I have one, but need a redesign']}
+                      onChange={(val) => setFormData((prev: any) => ({ ...prev, hasLogo: val }))}
+                      placeholder="Select an option"
+                    />
+                    
+                    {(formData.hasLogo === 'Yes, I have one' || formData.hasLogo === 'I have one, but need a redesign') && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                      >
+                        <FileUploadField
+                          label="Upload your logo"
+                          value={formData.logoFile}
+                          fileName={formData.logoFileName}
+                          onChange={(base64, name) => setFormData((prev: any) => ({ ...prev, logoFile: base64, logoFileName: name }))}
+                        />
+                      </motion.div>
+                    )}
+
+                    <MultiSelect
+                      label="Preferred colors & style"
+                      options={['Modern', 'Minimal', 'Luxury', 'Bold', 'Corporate', 'Creative', 'Dark Theme', 'Light Theme']}
+                      selected={formData.stylePreferences}
+                      onChange={(selected) => setFormData((prev: any) => ({ ...prev, stylePreferences: selected }))}
+                    />
+                    <SelectField
+                      label="Content needs?"
+                      name="contentNeeds"
+                      value={formData.contentNeeds}
+                      options={['I will provide all content', 'I need help with copywriting/images']}
+                      onChange={(val) => setFormData((prev: any) => ({ ...prev, contentNeeds: val }))}
+                      placeholder="Select an option"
+                    />
+                  </div>
+                )}
+
+                {step === 5 && (
+                  <div>
+                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">05. Budget & Agreement</h2>
+                    <SelectField
+                      label="Estimated Budget"
+                      name="budget"
+                      value={formData.budget}
+                      options={['₦100k – ₦300k', '₦300k – ₦700k', '₦700k – ₦1.5M', '₦1.5M+', 'Flexible']}
+                      onChange={(val) => {
+                        setFormData((prev: any) => ({ ...prev, budget: val }));
+                      }}
+                      onBlur={() => setTouched((prev: any) => ({ ...prev, budget: true }))}
+                      errorMessage={touched.budget && !formData.budget ? 'Budget is required' : ''}
+                      placeholder="Select a budget range..."
+                    />
+                    
+                    <SelectField
+                      label="Project Readiness"
+                      name="projectReadiness"
+                      value={formData.projectReadiness}
+                      options={['Ready to start immediately', 'Planning for the future', 'Just scouting prices']}
+                      onChange={(val) => {
+                        setFormData((prev: any) => ({ ...prev, projectReadiness: val }));
+                      }}
+                      onBlur={() => setTouched((prev: any) => ({ ...prev, projectReadiness: true }))}
+                      errorMessage={touched.projectReadiness && !formData.projectReadiness ? 'Please indicate your project readiness.' : ''}
+                      placeholder="Select project readiness..."
+                    />
+                    
+                    <InputField type="date" label="Desired launch date" name="launchDate" value={formData.launchDate} onChange={handleChange} />
+
+                    <div 
+                      className={`mt-10 p-6 border cursor-pointer transition-all duration-300 flex items-start gap-4 group 
+                        ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]/5' : 'border-[#222] hover:border-[#444] bg-transparent'}`}
+                      onClick={() => setFormData((prev: any) => ({ ...prev, agreeDeposit: !prev.agreeDeposit }))}
+                    >
+                        <div className={`w-5 h-5 mt-0.5 border flex-shrink-0 flex items-center justify-center transition-colors 
+                          ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]' : 'border-[#555]'}`}>
+                          {formData.agreeDeposit && <CheckCircle2 size={12} className="text-black" />}
+                        </div>
+                        <div>
+                          <p className={`text-sm font-light leading-relaxed ${formData.agreeDeposit ? 'text-[#c5a059]' : 'text-[#a0a0a0] group-hover:text-white'}`}>
+                            I understand that projects require an upfront deposit before development begins.
+                          </p>
+                        </div>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+
+            <div className="mt-16 flex items-center justify-between">
+              <button 
+                type="button" 
+                onClick={handleBack} 
+                className={`text-[10px] uppercase tracking-widest text-[#666] hover:text-white transition-colors flex items-center gap-3 py-3 ${step === 1 ? 'opacity-0 pointer-events-none' : ''}`}
+              >
+                <ArrowLeft size={16} /> Previous
+              </button>
+              
+              {step < 5 ? (
+                <button 
+                  type="button" 
+                  onClick={handleNext} 
+                  className="px-8 py-4 bg-white text-black text-[10px] uppercase tracking-[0.2em] font-semibold hover:bg-[#c5a059] transition-colors flex items-center gap-3"
+                >
+                  Next Step <ArrowRight size={16} />
+                </button>
+              ) : (
+                <button 
+                  type="submit" 
+                  disabled={!formData.agreeDeposit || isSubmitting}
+                  className="px-8 py-4 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.2em] font-semibold hover:bg-white disabled:opacity-50 disabled:hover:bg-[#c5a059] disabled:cursor-not-allowed transition-colors flex items-center gap-3"
+                >
+                  {isSubmitting ? 'Submitting...' : 'Submit Inquiry'}
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
