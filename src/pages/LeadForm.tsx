@@ -17,11 +17,66 @@ export default function LeadForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleNext = () => {
-    // Basic step validation
-    if (step === 1 && (!formData.fullName || !formData.email)) {
-      setTouched(prev => ({ ...prev, fullName: true, email: true }));
+    let isValid = true;
+    const newTouched = { ...touched };
+
+    if (step === 1) {
+      if (!formData.fullName.trim()) {
+        newTouched.fullName = true;
+        isValid = false;
+      }
+      if (!formData.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+        newTouched.email = true;
+        isValid = false;
+      }
+      if (!formData.phoneNumber.trim() || !/^\?*[0-9\-\s()]{7,20}$/.test(formData.phoneNumber)) {
+        // allowing digits, hyphens, spaces, parens, optional leading + (via PhoneField country code but user might type it)
+        newTouched.phoneNumber = true;
+        isValid = false;
+      }
+      if (!formData.preferredContactMethod) {
+        newTouched.preferredContactMethod = true;
+        isValid = false;
+      }
+    }
+    
+    if (step === 2) {
+      if (!formData.whatDoesBusinessDo.trim()) {
+        newTouched.whatDoesBusinessDo = true;
+        isValid = false;
+      }
+      if (!formData.describeProducts.trim()) {
+        newTouched.describeProducts = true;
+        isValid = false;
+      }
+    }
+
+    if (step === 3) {
+      if (formData.projectPurpose.length === 0) {
+        newTouched.projectPurpose = true;
+        isValid = false;
+      }
+    }
+
+    if (step === 4) {
+      if (!formData.hasLogo) {
+        newTouched.hasLogo = true;
+        isValid = false;
+      } else if ((formData.hasLogo === 'Yes, I have one' || formData.hasLogo === 'I have one, but need a redesign') && !formData.logoFile) {
+        newTouched.logoFile = true;
+        isValid = false;
+      }
+      if (!formData.contentNeeds) {
+        newTouched.contentNeeds = true;
+        isValid = false;
+      }
+    }
+
+    if (!isValid) {
+      setTouched(newTouched);
       return;
     }
+
     setStep((prev) => Math.min(prev + 1, 5));
   }
   const handleBack = () => setStep((prev) => Math.max(prev - 1, 1));
@@ -43,10 +98,31 @@ export default function LeadForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.budget || !formData.projectReadiness || !formData.agreeDeposit) {
-      setTouched(prev => ({ ...prev, budget: true, projectReadiness: true, agreeDeposit: true }));
+    let isValid = true;
+    const newTouched = { ...touched };
+
+    if (!formData.budget) {
+      newTouched.budget = true;
+      isValid = false;
+    }
+    if (!formData.projectReadiness) {
+      newTouched.projectReadiness = true;
+      isValid = false;
+    }
+    if (!formData.launchDate) {
+      newTouched.launchDate = true;
+      isValid = false;
+    }
+    if (!formData.agreeDeposit) {
+      newTouched.agreeDeposit = true;
+      isValid = false;
+    }
+
+    if (!isValid) {
+      setTouched(newTouched);
       return;
     }
+
     setIsSubmitting(true);
     try {
       const response = await fetch('/api/leads', {
@@ -58,12 +134,20 @@ export default function LeadForm() {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to submit');
+         let errorText = 'Unknown error';
+         try {
+           const errRes = await response.json();
+           errorText = errRes.error || JSON.stringify(errRes);
+         } catch(e) {
+           errorText = response.statusText;
+         }
+         throw new Error(`Failed to submit: ${response.status} ${errorText}`);
       }
 
       setSubmitted(true);
-    } catch (error) {
-      alert("Failed to submit form. Please try again later.");
+    } catch (error: any) {
+      console.error(error);
+      alert(error.message || "Failed to submit form. Please try again later.");
     } finally {
       setIsSubmitting(false);
     }
@@ -154,15 +238,16 @@ export default function LeadForm() {
                 {step === 1 && (
                   <div>
                     <h2 className="text-xl font-serif text-white mb-10 tracking-wide">01. Client Information</h2>
-                    <InputField label="Full Name" name="fullName" value={formData.fullName} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.fullName && !formData.fullName ? "Full name is required" : ""} required />
+                    <InputField label="Full Name" name="fullName" value={formData.fullName} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.fullName && !formData.fullName.trim() ? "Full name is required" : ""} required />
                     <InputField label="Business Name" name="businessName" value={formData.businessName} onChange={handleChange} onBlur={handleBlur} />
-                    <InputField label="Email Address" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.email && !formData.email ? "Email is required" : ""} type="email" required />
+                    <InputField label="Email Address" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.email ? (!formData.email.trim() ? "Email is required" : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email) ? "Please enter a valid email address" : "")) : ""} type="email" required />
                     <PhoneField 
                       label="Phone Number" 
                       name="phoneNumber" 
                       value={formData.phoneNumber} 
                       onChange={handleChange} 
                       onBlur={handleBlur} 
+                      errorMessage={touched.phoneNumber ? (!formData.phoneNumber.trim() ? "Phone number is required" : (!/^\?*[0-9\-\s()]{7,20}$/.test(formData.phoneNumber) ? "Please enter a valid phone number" : "")) : ""}
                       countryCode={formData.countryCode}
                       onCountryCodeChange={(code) => setFormData((prev: any) => ({ ...prev, countryCode: code }))}
                     />
@@ -172,6 +257,8 @@ export default function LeadForm() {
                       value={formData.preferredContactMethod}
                       options={['Email', 'WhatsApp', 'Phone Call']}
                       onChange={(val) => setFormData((prev: any) => ({ ...prev, preferredContactMethod: val }))}
+                      onBlur={() => setTouched((prev: any) => ({ ...prev, preferredContactMethod: true }))}
+                      errorMessage={touched.preferredContactMethod && !formData.preferredContactMethod ? "Please select a preferred contact method" : ""}
                       placeholder="Select preferred contact method"
                     />
                   </div>
@@ -180,10 +267,10 @@ export default function LeadForm() {
                 {step === 2 && (
                   <div>
                       <h2 className="text-xl font-serif text-white mb-10 tracking-wide">02. Business Overview</h2>
-                      <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} />
-                      <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} />
-                      <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} />
-                      <TextAreaField label="What makes your business unique?" name="uniqueAboutBusiness" value={formData.uniqueAboutBusiness} onChange={handleChange} />
+                      <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.whatDoesBusinessDo && !formData.whatDoesBusinessDo.trim() ? "This field is required" : ""} />
+                      <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.describeProducts && !formData.describeProducts.trim() ? "This field is required" : ""} />
+                      <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} onBlur={handleBlur} />
+                      <TextAreaField label="What makes your business unique?" name="uniqueAboutBusiness" value={formData.uniqueAboutBusiness} onChange={handleChange} onBlur={handleBlur} />
                   </div>
                 )}
 
@@ -192,7 +279,7 @@ export default function LeadForm() {
                     <h2 className="text-xl font-serif text-white mb-10 tracking-wide">03. Scope & Features</h2>
                     
                     <div className="mb-10">
-                      <label className="block text-[10px] uppercase tracking-[0.2em] text-[#666] mb-6">Main Purpose of the Website</label>
+                      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-6 transition-colors ${touched.projectPurpose && formData.projectPurpose.length === 0 ? 'text-red-500' : 'text-[#666]'}`}>Main Purpose of the Website</label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {['Business Website', 'E-commerce Store', 'Portfolio', 'Booking Website'].map(p => {
                           const selected = formData.projectPurpose.includes(p);
@@ -211,6 +298,15 @@ export default function LeadForm() {
                           );
                         })}
                       </div>
+                      {touched.projectPurpose && formData.projectPurpose.length === 0 && (
+                        <motion.p 
+                          initial={{ opacity: 0, y: -5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+                        >
+                          Please select at least one purpose
+                        </motion.p>
+                      )}
                     </div>
 
                     <MultiSelect
@@ -231,6 +327,8 @@ export default function LeadForm() {
                       value={formData.hasLogo}
                       options={['Yes, I have one', 'No, I need one', 'I have one, but need a redesign']}
                       onChange={(val) => setFormData((prev: any) => ({ ...prev, hasLogo: val }))}
+                      onBlur={() => setTouched((prev: any) => ({ ...prev, hasLogo: true }))}
+                      errorMessage={touched.hasLogo && !formData.hasLogo ? "Please select an option" : ""}
                       placeholder="Select an option"
                     />
                     
@@ -244,7 +342,11 @@ export default function LeadForm() {
                           label="Upload your logo"
                           value={formData.logoFile}
                           fileName={formData.logoFileName}
-                          onChange={(base64, name) => setFormData((prev: any) => ({ ...prev, logoFile: base64, logoFileName: name }))}
+                          onChange={(base64, name) => {
+                            setFormData((prev: any) => ({ ...prev, logoFile: base64, logoFileName: name }));
+                            setTouched((prev: any) => ({ ...prev, logoFile: true }));
+                          }}
+                          errorMessage={touched.logoFile && !formData.logoFile ? "Please upload your logo" : ""}
                         />
                       </motion.div>
                     )}
@@ -261,6 +363,8 @@ export default function LeadForm() {
                       value={formData.contentNeeds}
                       options={['I will provide all content', 'I need help with copywriting/images']}
                       onChange={(val) => setFormData((prev: any) => ({ ...prev, contentNeeds: val }))}
+                      onBlur={() => setTouched((prev: any) => ({ ...prev, contentNeeds: true }))}
+                      errorMessage={touched.contentNeeds && !formData.contentNeeds ? "Please select your content needs" : ""}
                       placeholder="Select an option"
                     />
                   </div>
@@ -295,7 +399,7 @@ export default function LeadForm() {
                       placeholder="Select project readiness..."
                     />
                     
-                    <InputField type="date" label="Desired launch date" name="launchDate" value={formData.launchDate} onChange={handleChange} />
+                    <InputField type="date" label="Desired launch date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.launchDate && !formData.launchDate ? 'Desired launch date is required' : ''} />
 
                     <div 
                       className={`mt-10 p-6 border cursor-pointer transition-all duration-300 flex items-start gap-4 group 

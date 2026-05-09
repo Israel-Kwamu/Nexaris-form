@@ -347,11 +347,52 @@ export const FileUploadField: React.FC<{
 
   const handleFileChange = (file: File) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      onChange(reader.result as string, file.name);
+
+    if (file.size > 10 * 1024 * 1024) {
+      alert("Please upload a file smaller than 10MB.");
+      return;
     }
-    reader.readAsDataURL(file);
+
+    if (file.type.startsWith('image/')) {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_WIDTH = 800;
+        const MAX_HEIGHT = 800;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_WIDTH) {
+            height *= MAX_WIDTH / width;
+            width = MAX_WIDTH;
+          }
+        } else {
+          if (height > MAX_HEIGHT) {
+            width *= MAX_HEIGHT / height;
+            height = MAX_HEIGHT;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          onChange(dataUrl, file.name);
+        }
+        URL.revokeObjectURL(objectUrl);
+      };
+      img.src = objectUrl;
+    } else {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        onChange(reader.result as string, file.name);
+      }
+      reader.readAsDataURL(file);
+    }
   }
 
   return (
