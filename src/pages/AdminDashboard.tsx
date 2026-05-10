@@ -53,6 +53,9 @@ export default function AdminDashboard() {
   const [hasNext, setHasNext] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedLead, setSelectedLead] = useState<any>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [internalNotes, setInternalNotes] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
   const [totalPages, setTotalPages] = useState(1);
   const [totalLeads, setTotalLeads] = useState(0);
   const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -64,9 +67,14 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (selectedLead && (!selectedLead.status || selectedLead.status === 'new')) {
-      // Auto-mark as pending when viewing a new lead
-      updateLeadStatus(selectedLead.id, 'pending');
+    if (selectedLead) {
+      if (!selectedLead.status || selectedLead.status === 'new') {
+        // Auto-mark as pending when viewing a new lead
+        updateLeadStatus(selectedLead.id, 'pending');
+      }
+      setInternalNotes(selectedLead.internalNotes || '');
+    } else {
+      setInternalNotes('');
     }
   }, [selectedLead?.id]); // Only trigger on ID change
 
@@ -123,7 +131,13 @@ export default function AdminDashboard() {
     setError(null);
     const path = 'leads';
     try {
-      let constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
+      let constraints: QueryConstraint[] = [];
+      
+      if (statusFilter !== 'all') {
+        constraints.push(where('status', '==', statusFilter));
+      }
+
+      constraints.push(orderBy('createdAt', 'desc'));
 
       // Total count for pagination
       const totalCol = collection(db, path);
@@ -163,7 +177,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchLeads();
-  }, [pageSize]); // Only fetch when page size changes initially or on mount
+  }, [pageSize, statusFilter]); // Re-fetch on filter change
 
   const fetchNextPage = () => {
     if (hasNext) {
@@ -205,8 +219,72 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleExportCSV = () => {
+    const headers = ['Date', 'Name', 'Email', 'Business', 'Phone', 'Status', 'Budget', 'Purpose'];
+    const rows = leads.map(l => [
+      l.createdAt ? format(new Date(l.createdAt), 'yyyy-MM-dd') : '',
+      l.fullName || '',
+      l.email || '',
+      l.businessName || '',
+      `${l.countryCode || ''} ${l.phoneNumber || ''}`,
+      l.status || 'new',
+      l.budget || '',
+      (l.projectPurpose || []).join(', ')
+    ]);
+
+    let csvContent = "data:text/csv;charset=utf-8," 
+      + headers.join(",") + "\n"
+      + rows.map(e => e.map(cell => `"${(cell || '').toString().replace(/"/g, '""')}"`).join(",")).join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `leads_export_${format(new Date(), 'yyyy-MM-dd')}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const saveInternalNotes = async () => {
+    if (!selectedLead) return;
+    setSavingNotes(true);
+    try {
+      const leadRef = doc(db, 'leads', selectedLead.id);
+      await updateDoc(leadRef, {
+        internalNotes: internalNotes,
+        updatedAt: serverTimestamp()
+      });
+      
+      // Update local state
+      setLeads(prev => prev.map(l => l.id === selectedLead.id ? { ...l, internalNotes } : l));
+      setSelectedLead({ ...selectedLead, internalNotes });
+      alert("Notes saved successfully.");
+    } catch (err) {
+      console.error("Failed to save notes", err);
+    } finally {
+      setSavingNotes(false);
+    }
+  };
+
+  const handleDeleteLead = async (id: string) => {
+    if (!window.confirm("Are you sure you want to delete this inquiry? This action cannot be undone.")) return;
+    try {
+      const { deleteDoc } = await import('firebase/firestore');
+      await deleteDoc(doc(db, 'leads', id));
+      fetchLeads();
+      if (selectedLead?.id === id) setSelectedLead(null);
+    } catch (err) {
+      console.error("Failed to delete lead", err);
+    }
+  };
+
   const handlePrint = () => {
     window.print();
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    alert("Copied to clipboard: " + text);
   };
 
   const handleReplyEmail = () => {
@@ -229,7 +307,10 @@ export default function AdminDashboard() {
   const filteredLeads = leads.filter(l => 
     (l.fullName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     (l.businessName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (l.email || '').toLowerCase().includes(searchTerm.toLowerCase())
+    (l.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (l.phoneNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (l.budget || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (l.projectPurpose || []).some((p: string) => p.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   return (
@@ -256,8 +337,7 @@ export default function AdminDashboard() {
             <button onClick={() => fetchLeads()} className="underline hover:text-white">Retry</button>
           </div>
         )}
-        {/* Analysis Section */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
           <motion.div 
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -268,7 +348,7 @@ export default function AdminDashboard() {
               <span className="text-[10px] uppercase tracking-widest text-[#444] font-black">Total</span>
             </div>
             {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.total}</p>}
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">All Inquiries</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">All Inquiries</p>
           </motion.div>
 
           <motion.div 
@@ -282,7 +362,7 @@ export default function AdminDashboard() {
               <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-black">New</span>
             </div>
             {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.new}</p>}
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Awaiting Review</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">Awaiting Review</p>
           </motion.div>
 
           <motion.div 
@@ -296,7 +376,7 @@ export default function AdminDashboard() {
               <span className="text-[10px] uppercase tracking-widest text-yellow-500 font-black">Pending</span>
             </div>
             {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.pending}</p>}
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Work In Progress</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">Work In Progress</p>
           </motion.div>
 
           <motion.div 
@@ -310,7 +390,7 @@ export default function AdminDashboard() {
               <span className="text-[10px] uppercase tracking-widest text-green-500 font-black">Done</span>
             </div>
             {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.completed}</p>}
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Success Stories</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">Success Stories</p>
           </motion.div>
 
           <motion.div 
@@ -324,44 +404,76 @@ export default function AdminDashboard() {
               <span className="text-[10px] uppercase tracking-widest text-red-500 font-black">Declined</span>
             </div>
             {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.rejected}</p>}
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Rejected Inquiry</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">Rejected Inquiry</p>
           </motion.div>
         </div>
 
-        <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+        <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-6">
           <div className="relative w-full md:w-96 group">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#444] group-focus-within:text-[#c5a059] transition-colors" size={16} />
             <input 
               type="text" 
-              placeholder="Search page..." 
+              placeholder="Search leads..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full bg-[#111] border border-[#222] pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-[#c5a059] transition-colors text-white placeholder-[#333] italic font-light"
             />
           </div>
           
-          <div className="flex items-center gap-4 text-sm w-full md:w-auto justify-between md:justify-end">
-            <button 
-              onClick={() => fetchLeads()}
-              className="text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2"
-            >
-              <div className={loading ? "animate-spin" : ""}>
-                <RefreshCw size={14} />
-              </div>
-              Refresh
-            </button>
-            <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em] ml-4">Rows per page</label>
-            <div className="relative group">
-              <select 
-                value={pageSize} 
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                className="appearance-none bg-[#111] border border-[#222] px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
+          <div className="flex flex-wrap items-center gap-4 text-sm w-full md:w-auto justify-between md:justify-end">
+            <div className="flex items-center gap-4">
+              <button 
+                onClick={handleExportCSV}
+                className="text-[10px] uppercase tracking-widest text-[#c5a059] hover:text-white transition-all border border-[#c5a059]/30 px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2"
               >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
-              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
+                <Printer size={14} />
+                <span className="hidden xs:inline">Export</span>
+              </button>
+              <button 
+                onClick={() => fetchLeads()}
+                className="text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2"
+              >
+                <div className={loading ? "animate-spin" : ""}>
+                  <RefreshCw size={14} />
+                </div>
+                <span className="hidden xs:inline">Refresh</span>
+              </button>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em] hidden sm:inline">Filter</label>
+                <div className="relative group">
+                  <select 
+                    value={statusFilter} 
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="appearance-none bg-[#111] border border-[#222] px-4 md:px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
+                  >
+                    <option value="all">All</option>
+                    <option value="new">New</option>
+                    <option value="pending">Pending</option>
+                    <option value="completed">Completed</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
+                </div>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-2">
+                <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em]">Rows</label>
+                <div className="relative group">
+                  <select 
+                    value={pageSize} 
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="appearance-none bg-[#111] border border-[#222] px-4 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
+                  >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -420,12 +532,22 @@ export default function AdminDashboard() {
                       </span>
                     </td>
                     <td className="p-4 text-right">
-                      <button 
-                        onClick={() => setSelectedLead(lead)}
-                        className="text-[#333] hover:text-[#c5a059] transition-all p-2 transform hover:scale-110"
-                      >
-                        <Maximize2 size={16} />
-                      </button>
+                      <div className="flex justify-end gap-2">
+                        <button 
+                          onClick={() => setSelectedLead(lead)}
+                          className="text-[#333] hover:text-[#c5a059] transition-all p-2 transform hover:scale-110"
+                          title="View Details"
+                        >
+                          <Maximize2 size={16} />
+                        </button>
+                        <button 
+                          onClick={() => handleDeleteLead(lead.id)}
+                          className="text-[#333] hover:text-red-500 transition-all p-2 transform hover:scale-110"
+                          title="Delete"
+                        >
+                          <XCircle size={16} />
+                        </button>
+                      </div>
                     </td>
                   </motion.tr>
                 ))
@@ -474,38 +596,38 @@ export default function AdminDashboard() {
               className="relative bg-[#050505] border border-[#111] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_40px_80px_rgba(0,0,0,1)] rounded-sm overflow-hidden print-container"
               ref={printRef}
             >
-              <div className="p-8 border-b border-[#111] flex justify-between items-start bg-[#000]">
-                <div>
-                  <h2 className="text-3xl font-serif font-bold text-white tracking-tight leading-none mb-2">{selectedLead.fullName}</h2>
-                  <p className="text-[#c5a059] text-[10px] uppercase tracking-[0.3em] font-black">{selectedLead.businessName || 'Independent Client'}</p>
+              <div className="p-4 md:p-8 border-b border-[#111] flex justify-between items-start bg-[#000]">
+                <div className="max-w-[70%]">
+                  <h2 className="text-xl md:text-3xl font-serif font-bold text-white tracking-tight leading-tight mb-1 md:mb-2 truncate">{selectedLead.fullName}</h2>
+                  <p className="text-[#c5a059] text-[9px] md:text-[10px] uppercase tracking-[0.2em] md:tracking-[0.3em] font-black truncate">{selectedLead.businessName || 'Independent Client'}</p>
                 </div>
-                <div className="flex gap-2 no-print">
+                <div className="flex gap-1 md:gap-2 no-print">
                   <button 
                     onClick={handlePrint}
-                    className="p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
+                    className="p-2 md:p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
                     title="Print Inquiry"
                   >
-                    <Printer size={18} />
+                    <Printer size={16} className="md:w-[18px] md:h-[18px]" />
                   </button>
                   <button 
                     onClick={handleReplyEmail}
-                    className="p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
+                    className="p-2 md:p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
                     title="Reply via Email"
                   >
-                    <Mail size={18} />
+                    <Mail size={16} className="md:w-[18px] md:h-[18px]" />
                   </button>
                   <button 
                     onClick={() => setSelectedLead(null)}
-                    className="p-3 text-[#444] hover:text-white transition-all bg-[#080808] border border-[#111] hover:border-[#333]"
+                    className="p-2 md:p-3 text-[#444] hover:text-white transition-all bg-[#080808] border border-[#111] hover:border-[#333]"
                   >
-                    <X size={20} />
+                    <X size={18} className="md:w-5 md:h-5" />
                   </button>
                 </div>
               </div>
               
-              <div className="p-8 overflow-y-auto w-full custom-scrollbar">
-                <div className="grid md:grid-cols-3 gap-12">
-                  <div className="md:col-span-1 space-y-10">
+              <div className="p-4 md:p-8 overflow-y-auto w-full custom-scrollbar">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12">
+                  <div className="space-y-10">
                     <section className="no-print">
                       <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Status</h3>
                       <div className="flex flex-col gap-3">
@@ -557,11 +679,14 @@ export default function AdminDashboard() {
                       <div className="space-y-4">
                         <div>
                           <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Email Address</p>
-                          <p className="text-sm text-[#e0e0e0] font-mono">{selectedLead.email}</p>
+                          <div className="flex items-center gap-2 group/email cursor-pointer" onClick={() => copyToClipboard(selectedLead.email)}>
+                            <p className="text-sm text-[#e0e0e0] font-mono group-hover/email:text-[#c5a059] transition-colors">{selectedLead.email}</p>
+                            <span className="text-[8px] text-[#444] uppercase tracking-tighter opacity-0 group-hover/email:opacity-100 transition-opacity">Copy</span>
+                          </div>
                         </div>
                         <div>
                           <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Phone Number</p>
-                          <p className="text-sm text-[#e0e0e0]">{selectedLead.countryCode} {selectedLead.phoneNumber}</p>
+                          <p className="text-sm text-[#e0e0e0] cursor-pointer hover:text-[#c5a059] transition-colors" onClick={() => copyToClipboard(`${selectedLead.countryCode} ${selectedLead.phoneNumber}`)}>{selectedLead.countryCode} {selectedLead.phoneNumber}</p>
                         </div>
                         <div>
                           <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Preferred Method</p>
@@ -652,6 +777,30 @@ export default function AdminDashboard() {
                           </div>
                         </div>
                       )}
+                    </section>
+
+                    <section className="no-print mt-10 pt-10 border-t border-[#111]">
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black">Internal Admin Notes</h3>
+                      <div className="space-y-4">
+                        <textarea 
+                          value={internalNotes}
+                          onChange={(e) => setInternalNotes(e.target.value)}
+                          placeholder="Write sensitive internal details, estimates, or status log here..."
+                          className="w-full bg-[#0a0a0a] border border-[#111] p-4 text-sm text-[#e0e0e0] min-h-[150px] focus:outline-none focus:border-[#c5a059]/50 transition-colors placeholder-[#333] font-light"
+                        />
+                        <button 
+                          onClick={saveInternalNotes}
+                          disabled={savingNotes}
+                          className="px-6 py-3 bg-[#c5a059] text-black text-[10px] uppercase font-bold tracking-widest hover:bg-white transition-all disabled:opacity-50 flex items-center gap-2"
+                        >
+                          {savingNotes ? (
+                            <>
+                              <div className="w-3 h-3 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
+                              Saving...
+                            </>
+                          ) : 'Save Internal Notes'}
+                        </button>
+                      </div>
                     </section>
                   </div>
                 </div>

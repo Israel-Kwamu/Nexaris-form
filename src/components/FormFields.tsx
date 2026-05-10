@@ -156,25 +156,38 @@ interface TextAreaFieldProps extends React.TextareaHTMLAttributes<HTMLTextAreaEl
   errorMessage?: string;
 }
 
-export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessage, ...props }) => (
-  <div className="mb-8 group">
-    <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
-    <textarea
-      {...props}
-      className={`${inputClasses} resize-none min-h-[100px] hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}
-      rows={3}
-    />
-    {errorMessage && (
-      <motion.p 
-        initial={{ opacity: 0, y: -5 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
-      >
-        {errorMessage}
-      </motion.p>
-    )}
-  </div>
-);
+export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessage, maxLength, value, ...props }) => {
+  const currentLength = value ? String(value).length : 0;
+  
+  return (
+    <div className="mb-8 group">
+      <div className="flex justify-between items-end mb-2">
+        <label className={`block text-[10px] font-black uppercase tracking-[0.2em] font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+        {maxLength && (
+          <span className={`text-[9px] font-mono tracking-widest ${currentLength > maxLength * 0.9 ? 'text-red-500' : 'text-[#444]'}`}>
+            {currentLength}/{maxLength}
+          </span>
+        )}
+      </div>
+      <textarea
+        {...props}
+        value={value}
+        maxLength={maxLength}
+        className={`${inputClasses} resize-none min-h-[100px] hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}
+        rows={3}
+      />
+      {errorMessage && (
+        <motion.p 
+          initial={{ opacity: 0, y: -5 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
+        >
+          {errorMessage}
+        </motion.p>
+      )}
+    </div>
+  );
+};
 
 export const MultiSelect: React.FC<{
   label: string;

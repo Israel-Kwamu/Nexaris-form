@@ -248,6 +248,10 @@ export default function LeadForm() {
         <div className="mb-8 md:mb-0">
           <h1 className="text-4xl md:text-5xl font-serif font-bold text-white mb-6 tracking-tight leading-tight">Project<br/>Inquiry.</h1>
           <p className="text-sm text-[#888] font-medium leading-relaxed max-w-xs">We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
+          <div className="mt-6 flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+            <span className="text-[9px] uppercase tracking-widest text-[#444] font-black">Your progress is automatically saved</span>
+          </div>
         </div>
         
         <div className="hidden md:block">
@@ -267,7 +271,7 @@ export default function LeadForm() {
       </div>
 
       {/* Right Form Area */}
-      <div className="w-full md:w-7/12 lg:w-8/12 p-8 md:p-16 lg:p-24 xl:px-32 flex-1 relative bg-[#000]">
+      <div className="w-full md:w-7/12 lg:w-8/12 p-6 sm:p-12 md:p-16 lg:p-24 xl:px-32 flex-1 relative bg-[#000]">
         <div className="max-w-xl mx-auto w-full">
           {/* Mobile Step Indicator */}
           <div className="md:hidden flex items-center justify-between mb-12">
@@ -329,10 +333,10 @@ export default function LeadForm() {
                 {step === 2 && (
                   <div>
                       <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">02. Business Overview</h2>
-                      <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.whatDoesBusinessDo && !formData.whatDoesBusinessDo.trim() ? "This field is required" : ""} />
-                      <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.describeProducts && !formData.describeProducts.trim() ? "This field is required" : ""} />
-                      <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} onBlur={handleBlur} />
-                      <TextAreaField label="What makes your business unique?" name="uniqueAboutBusiness" value={formData.uniqueAboutBusiness} onChange={handleChange} onBlur={handleBlur} />
+                      <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.whatDoesBusinessDo && !formData.whatDoesBusinessDo.trim() ? "This field is required" : ""} maxLength={500} />
+                      <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.describeProducts && !formData.describeProducts.trim() ? "This field is required" : ""} maxLength={500} />
+                      <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} onBlur={handleBlur} maxLength={300} />
+                      <TextAreaField label="What makes your business unique?" name="uniqueAboutBusiness" value={formData.uniqueAboutBusiness} onChange={handleChange} onBlur={handleBlur} maxLength={300} />
                   </div>
                 )}
 
