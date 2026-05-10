@@ -119,9 +119,13 @@ export default function LeadForm() {
       return;
     }
 
+    setSubmitError(null);
     setStep((prev) => Math.min(prev + 1, 5));
   }
-  const handleBack = () => setStep((prev) => Math.max(prev - 1, 1));
+  const handleBack = () => {
+    setSubmitError(null);
+    setStep((prev) => Math.max(prev - 1, 1));
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
       setFormData(prev => ({...prev, [e.target.name]: e.target.value}));
@@ -192,11 +196,16 @@ export default function LeadForm() {
       setSubmitted(true);
     } catch (error: any) {
       console.error('Submission Error:', error);
-      alert(error.message || 'There was an issue submitting your inquiry. Please try again.');
-    } finally {
+      // We still want to give the user a sense of "it's being handled" but maybe show a retry button or error text
       setIsSubmitting(false);
+      // We will set a temporary error state to show to the user
+      setSubmitError(error.message || 'Connection lost. Please try again.');
+    } finally {
+      // setIsSubmitting(false); // Move this to catch/try specifically if needed
     }
   }
+
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (submitted) {
@@ -540,6 +549,27 @@ export default function LeadForm() {
                 </button>
               )}
             </div>
+
+            <AnimatePresence>
+              {submitError && (
+                <motion.div 
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="mt-6 p-4 bg-red-500/5 border border-red-500/20 text-center"
+                >
+                  <p className="text-red-500 text-[10px] uppercase tracking-widest font-bold">
+                    {submitError}
+                  </p>
+                  <button 
+                    onClick={() => setSubmitError(null)}
+                    className="text-[8px] text-[#666] mt-2 underline hover:text-[#888] uppercase tracking-widest"
+                  >
+                    Dismiss
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </form>
         </div>
       </div>

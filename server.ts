@@ -18,6 +18,14 @@ async function startServer() {
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
+  // Debug middleware
+  app.use((req, res, next) => {
+    if (req.url.startsWith('/api')) {
+      console.log(`${req.method} ${req.url}`);
+    }
+    next();
+  });
+
   // Database Initialization (JSON file)
   const initDB = async () => {
     try {
@@ -63,6 +71,12 @@ async function startServer() {
   };
 
   // --- API Routes ---
+  console.log("Registering API routes...");
+
+  // Test Route
+  app.get("/api/health", (req, res) => {
+    res.json({ status: "ok", time: new Date().toISOString() });
+  });
 
   // Admin Login
   app.post("/api/auth/login", async (req, res) => {
