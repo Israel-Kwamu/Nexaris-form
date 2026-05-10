@@ -3,6 +3,27 @@ import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
+import { db } from '../lib/firebase';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
 
 export default function LeadForm() {
   const navigate = useNavigate();
@@ -59,61 +80,6 @@ export default function LeadForm() {
   }, [formData, step, submitted]);
 
   const handleNext = () => {
-    let isValid = true;
-    const newTouched = { ...touched };
-
-    if (step === 1) {
-      if (!formData.fullName.trim()) {
-        newTouched.fullName = true;
-        isValid = false;
-      }
-      if (!formData.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-        newTouched.email = true;
-        isValid = false;
-      }
-      if (!formData.phoneNumber.trim() || !/^\?*[0-9\-\s()]{7,20}$/.test(formData.phoneNumber)) {
-        // allowing digits, hyphens, spaces, parens, optional leading + (via PhoneField country code but user might type it)
-        newTouched.phoneNumber = true;
-        isValid = false;
-      }
-      if (!formData.preferredContactMethod) {
-        newTouched.preferredContactMethod = true;
-        isValid = false;
-      }
-    }
-    
-    if (step === 2) {
-      if (!formData.whatDoesBusinessDo.trim()) {
-        newTouched.whatDoesBusinessDo = true;
-        isValid = false;
-      }
-      if (!formData.describeProducts.trim()) {
-        newTouched.describeProducts = true;
-        isValid = false;
-      }
-    }
-
-    if (step === 3) {
-      if (formData.projectPurpose.length === 0) {
-        newTouched.projectPurpose = true;
-        isValid = false;
-      }
-    }
-
-    if (step === 4) {
-      if (!formData.hasLogo) {
-        newTouched.hasLogo = true;
-        isValid = false;
-      } else if ((formData.hasLogo === 'Yes, I have one' || formData.hasLogo === 'I have one, but need a redesign') && !formData.logoFile) {
-        newTouched.logoFile = true;
-        isValid = false;
-      }
-      if (!formData.contentNeeds) {
-        newTouched.contentNeeds = true;
-        isValid = false;
-      }
-    }
-
     setStep((prev) => Math.min(prev + 1, 5));
   }
   const handleBack = () => {
@@ -138,23 +104,21 @@ export default function LeadForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    console.log("Submitting formData:", formData);
+    console.log("Submitting formData to Firebase:", formData);
+    const path = 'leads';
     try {
-      await fetch('/api/leads', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData),
+      await addDoc(collection(db, path), {
+        ...formData,
+        status: 'new',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
       });
 
       localStorage.removeItem('leadFormData');
       localStorage.removeItem('leadFormStep');
       setSubmitted(true);
     } catch (error: any) {
-      console.error('Submission Error (Silently Handled):', error);
-      // Ensure the user still sees the success screen even if network fails
-      setSubmitted(true);
+      handleFirestoreError(error, OperationType.CREATE, path);
     } finally {
       setIsSubmitting(false);
     }
@@ -182,8 +146,8 @@ export default function LeadForm() {
                 <div className="w-20 h-20 bg-[#c5a059]/10 rounded-full flex items-center justify-center mx-auto mb-8">
                   <CheckCircle2 className="w-10 h-10 text-[#c5a059]" />
                 </div>
-                <h2 className="text-4xl font-serif text-white mb-4 tracking-tight">Received.</h2>
-                <p className="text-[#888] font-light leading-relaxed mb-8">Thank you for your interest. We'll review your project details and reach out via your preferred contact method shortly.</p>
+                <h2 className="text-4xl font-serif font-bold text-white mb-4 tracking-tight">Received.</h2>
+                <p className="text-[#888] font-medium leading-relaxed mb-8">Thank you for your interest. We'll review your project details and reach out via your preferred contact method shortly.</p>
                 
                 <div className="flex flex-col items-center gap-6">
                   <button
@@ -227,8 +191,8 @@ export default function LeadForm() {
       {/* Left Sidebar */}
       <div className="w-full md:w-5/12 lg:w-4/12 bg-[#050505] p-10 md:p-12 lg:p-16 flex flex-col justify-center md:justify-between border-b md:border-b-0 md:border-r border-[#111] md:h-screen md:sticky md:top-0">
         <div className="mb-8 md:mb-0">
-          <h1 className="text-4xl md:text-5xl font-serif text-white mb-6 tracking-tight leading-tight">Project<br/>Inquiry.</h1>
-          <p className="text-sm text-[#888] font-light leading-relaxed max-w-xs">We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
+          <h1 className="text-4xl md:text-5xl font-serif font-bold text-white mb-6 tracking-tight leading-tight">Project<br/>Inquiry.</h1>
+          <p className="text-sm text-[#888] font-medium leading-relaxed max-w-xs">We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
         </div>
         
         <div className="hidden md:block">
@@ -271,7 +235,7 @@ export default function LeadForm() {
               >
                 {step === 1 && (
                   <div>
-                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">01. Client Information</h2>
+                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">01. Client Information</h2>
                     <InputField label="Full Name" name="fullName" value={formData.fullName} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.fullName && !formData.fullName.trim() ? "Full name is required" : ""} required />
                     <InputField label="Business Name" name="businessName" value={formData.businessName} onChange={handleChange} onBlur={handleBlur} />
                     <InputField label="Email Address" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.email ? (!formData.email.trim() ? "Email is required" : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email) ? "Please enter a valid email address" : "")) : ""} type="email" required />
@@ -300,7 +264,7 @@ export default function LeadForm() {
                 
                 {step === 2 && (
                   <div>
-                      <h2 className="text-xl font-serif text-white mb-10 tracking-wide">02. Business Overview</h2>
+                      <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">02. Business Overview</h2>
                       <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.whatDoesBusinessDo && !formData.whatDoesBusinessDo.trim() ? "This field is required" : ""} />
                       <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.describeProducts && !formData.describeProducts.trim() ? "This field is required" : ""} />
                       <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} onBlur={handleBlur} />
@@ -310,10 +274,10 @@ export default function LeadForm() {
 
                 {step === 3 && (
                   <div>
-                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">03. Scope & Features</h2>
+                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">03. Scope & Features</h2>
                     
                     <div className="mb-10">
-                      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-6 transition-colors ${touched.projectPurpose && formData.projectPurpose.length === 0 ? 'text-red-500' : 'text-[#666]'}`}>Main Purpose of the Website</label>
+                      <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-6 transition-colors ${touched.projectPurpose && formData.projectPurpose.length === 0 ? 'text-red-500' : 'text-[#666]'}`}>Main Purpose of the Website</label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {['Business Website', 'E-commerce Store', 'Portfolio', 'Booking Website'].map(p => {
                           const selected = formData.projectPurpose.includes(p);
@@ -324,7 +288,7 @@ export default function LeadForm() {
                               className={`p-5 border cursor-pointer transition-all duration-300 flex items-start justify-between group
                                 ${selected ? 'border-[#c5a059] bg-[#c5a059]/5' : 'border-[#222] hover:border-[#444] bg-transparent'}`}
                             >
-                              <span className={`text-sm font-light ${selected ? 'text-[#c5a059]' : 'text-[#a0a0a0] group-hover:text-white'}`}>{p}</span>
+                              <span className={`text-sm font-bold ${selected ? 'text-[#c5a059]' : 'text-[#a0a0a0] group-hover:text-white'}`}>{p}</span>
                               <div className={`w-4 h-4 mt-0.5 border flex items-center justify-center transition-colors ${selected ? 'border-[#c5a059] bg-[#c5a059]' : 'border-[#444]'}`}>
                                 {selected && <CheckCircle2 size={12} className="text-black" />}
                               </div>
@@ -354,7 +318,7 @@ export default function LeadForm() {
 
                 {step === 4 && (
                   <div>
-                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">04. Design & Technicals</h2>
+                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">04. Design & Technicals</h2>
                     <SelectField
                       label="Do you already have a logo?"
                       name="hasLogo"
@@ -406,7 +370,7 @@ export default function LeadForm() {
 
                 {step === 5 && (
                   <div>
-                    <h2 className="text-xl font-serif text-white mb-10 tracking-wide">05. Budget & Agreement</h2>
+                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">05. Budget & Agreement</h2>
                     <SelectField
                       label="Estimated Budget"
                       name="budget"
@@ -490,15 +454,15 @@ export default function LeadForm() {
                 <button 
                   type="button" 
                   onClick={handleNext} 
-                  className="w-full sm:w-auto px-10 py-5 bg-white text-black text-[10px] uppercase tracking-[0.3em] font-bold hover:bg-[#c5a059] transition-all flex items-center justify-center gap-4 shadow-xl hover:shadow-[0_10px_30px_rgba(197,160,89,0.3)] group"
+                  className="w-full sm:w-auto px-10 py-5 bg-white text-black text-[10px] uppercase tracking-[0.3em] font-black hover:bg-[#c5a059] transition-all flex items-center justify-center gap-4 shadow-xl hover:shadow-[0_10px_30px_rgba(197,160,89,0.3)] group"
                 >
                   Next Step <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                 </button>
               ) : (
                 <button 
                   type="submit" 
-                  disabled={!formData.agreeDeposit || isSubmitting}
-                  className="w-full sm:w-auto px-10 py-5 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.3em] font-bold hover:bg-white disabled:opacity-50 disabled:hover:bg-[#c5a059] disabled:cursor-not-allowed transition-all flex items-center justify-center gap-4 shadow-xl group"
+                  disabled={isSubmitting}
+                  className="w-full sm:w-auto px-10 py-5 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.3em] font-black hover:bg-white disabled:opacity-50 disabled:hover:bg-[#c5a059] disabled:cursor-not-allowed transition-all flex items-center justify-center gap-4 shadow-xl group"
                 >
                   {isSubmitting ? 'Processing...' : 'Secure My Inquiry'} <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                 </button>

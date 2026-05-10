@@ -1,0 +1,44 @@
+{
+  "entities": {
+    "Lead": {
+      "title": "Lead",
+      "description": "An inquiry submitted by a potential client",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "businessName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "serviceType": { "type": "string" },
+        "projectDescription": { "type": "string" },
+        "budget": { "type": "string" },
+        "projectReadiness": { "type": "string" },
+        "launchDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["new", "pending", "completed", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Administrator user authorized to access the dashboard",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string" }
+      },
+      "required": ["email"]
+    }
+  },
+  "firestore": {
+    "leads": {
+      "schema": "Lead",
+      "description": "Collection of all client inquiries"
+    },
+    "admins": {
+      "schema": "Admin",
+      "description": "Whitelist of authorized administrator emails"
+    }
+  }
+}

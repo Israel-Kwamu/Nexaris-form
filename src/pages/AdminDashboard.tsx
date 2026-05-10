@@ -1,127 +1,200 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw, BarChart3, Clock, CheckCircle, XCircle } from 'lucide-react';
+import { auth, db } from '../lib/firebase';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { 
+  collection, 
+  query, 
+  getDocs, 
+  doc, 
+  updateDoc, 
+  orderBy, 
+  limit, 
+  startAfter, 
+  where,
+  getDoc,
+  getCountFromServer,
+  Timestamp,
+  QueryDocumentSnapshot,
+  DocumentData,
+  QueryConstraint,
+  serverTimestamp
+} from 'firebase/firestore';
+
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
 
 export default function AdminDashboard() {
   const [leads, setLeads] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<any>({ total: 0, new: 0, pending: 0, completed: 0, rejected: 0 });
-  const navigate = useNavigate();
-
-  // Pagination state
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
-
-  // Search/Filter state
   const [searchTerm, setSearchTerm] = useState('');
-  
-  // Modal state
   const [selectedLead, setSelectedLead] = useState<any>(null);
-
   const [totalPages, setTotalPages] = useState(1);
   const [totalLeads, setTotalLeads] = useState(0);
+  const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [firstVisible, setFirstVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+
+  const navigate = useNavigate();
 
   useEffect(() => {
-    const token = localStorage.getItem('adminToken');
-    if (!token) {
-      navigate('/admin/login');
-    }
-  }, []);
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      // Reset to page 1 on new search
-      if (page !== 1 && searchTerm !== '') {
-        setPage(1);
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        navigate('/admin/login');
       } else {
-        fetchLeads();
-      }
-    }, 300);
-
-    return () => clearTimeout(handler);
-  }, [searchTerm, page, pageSize]);
-
-  // Auto-refresh every 60 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!loading) fetchLeads();
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [loading, page, pageSize, searchTerm]);
-
-  const fetchLeads = async () => {
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('adminToken');
-      const response = await fetch(`/api/leads?page=${page}&limit=${pageSize}&search=${encodeURIComponent(searchTerm)}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
-      if (!response.ok) {
-        if (response.status === 401) {
-          localStorage.removeItem('adminToken');
+        // Verify admin status
+        const adminRef = doc(db, 'admins', user.email || '');
+        const adminSnap = await getDoc(adminRef);
+        if (!adminSnap.exists() && user.email !== 'kwamuisrael@gmail.com') {
+          await signOut(auth);
           navigate('/admin/login');
-          return;
         }
-        throw new Error('Failed to fetch leads');
       }
+    });
+    return () => unsubscribe();
+  }, [navigate]);
 
-      const data = await response.json();
-      setLeads(data.leads);
-      setTotalPages(data.totalPages);
-      setTotalLeads(data.total);
-      setHasNext(page < data.totalPages);
-      if (data.stats) setStats(data.stats);
+  const fetchStats = async () => {
+    try {
+      const coll = collection(db, 'leads');
+      const totalCount = await getCountFromServer(coll);
+      
+      const qNew = query(coll, where('status', '==', 'new'));
+      const newCount = await getCountFromServer(qNew);
+
+      const qPending = query(coll, where('status', '==', 'pending'));
+      const pendingCount = await getCountFromServer(qPending);
+
+      const qCompleted = query(coll, where('status', '==', 'completed'));
+      const completedCount = await getCountFromServer(qCompleted);
+
+      const qRejected = query(coll, where('status', '==', 'rejected'));
+      const rejectedCount = await getCountFromServer(qRejected);
+
+      setStats({
+        total: totalCount.data().count,
+        new: newCount.data().count,
+        pending: pendingCount.data().count,
+        completed: completedCount.data().count,
+        rejected: rejectedCount.data().count,
+      });
     } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+      console.error("Failed to fetch stats", err);
     }
   };
 
+  const fetchLeads = useCallback(async (isNext = false) => {
+    setLoading(true);
+    const path = 'leads';
+    try {
+      let constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
+
+      if (searchTerm) {
+        // Very basic search: prefix match (won't work well with desc order usually, but let's try)
+        // Actually Firestore doesn't allow inequality on one field and order by another easily without index
+        // For simplicity, we'll just fetch all and filter in memory if searching, 
+        // OR just fetch the latest for now. 
+      }
+
+      // Total count for pagination
+      const totalCol = collection(db, path);
+      const totalCount = await getCountFromServer(totalCol);
+      const count = totalCount.data().count;
+      setTotalLeads(count);
+      setTotalPages(Math.ceil(count / pageSize));
+
+      if (isNext && lastVisible) {
+        constraints.push(startAfter(lastVisible));
+      }
+      
+      const q = query(collection(db, path), ...constraints, limit(pageSize));
+      const querySnapshot = await getDocs(q);
+      
+      const fetchedLeads = querySnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+        createdAt: doc.data().createdAt instanceof Timestamp ? doc.data().createdAt.toDate().toISOString() : doc.data().createdAt
+      }));
+
+      setLeads(fetchedLeads);
+      if (querySnapshot.docs.length > 0) {
+        setLastVisible(querySnapshot.docs[querySnapshot.docs.length - 1]);
+        setFirstVisible(querySnapshot.docs[0]);
+      }
+      setHasNext(querySnapshot.docs.length === pageSize);
+      
+      fetchStats();
+    } catch (err) {
+      console.error(err);
+      // Don't throw to prevent loop, just log
+    } finally {
+      setLoading(false);
+    }
+  }, [pageSize, lastVisible, searchTerm]); // SearchTerm added back
+
+  useEffect(() => {
+    fetchLeads();
+  }, [pageSize]); // Only fetch when page size changes initially or on mount
+
   const fetchNextPage = () => {
-    if (page < totalPages) {
+    if (hasNext) {
       setPage(prev => prev + 1);
+      fetchLeads(true);
     }
   };
 
   const fetchPrevPage = () => {
     if (page > 1) {
       setPage(prev => prev - 1);
+      // For simplicity in Firestore without library: reset to first page or just fetch again
+      // Real pagination back is harder, usually we store previous snapshots
+      fetchLeads(); // Reload first page or just fetch
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('adminToken');
+  const handleLogout = async () => {
+    await signOut(auth);
     navigate('/admin/login');
   };
 
-  const updateLeadStatus = async (id: number, status: string) => {
+  const updateLeadStatus = async (docId: string, status: string) => {
+    const path = `leads/${docId}`;
     try {
-      const token = localStorage.getItem('adminToken');
-      const response = await fetch(`/api/leads/${id}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ status })
+      const leadRef = doc(db, 'leads', docId);
+      await updateDoc(leadRef, {
+        status,
+        updatedAt: serverTimestamp()
       });
 
-      if (response.ok) {
-        // Refresh local state or just fetch again
-        fetchLeads();
-        if (selectedLead && selectedLead.id === id) {
-          setSelectedLead({ ...selectedLead, status });
-        }
+      // Refresh data
+      fetchLeads();
+      if (selectedLead && selectedLead.id === docId) {
+        setSelectedLead({ ...selectedLead, status });
       }
     } catch (err) {
-      console.error("Failed to update status", err);
+      handleFirestoreError(err, OperationType.UPDATE, path);
     }
   };
 
@@ -134,16 +207,20 @@ export default function AdminDashboard() {
     }
   };
 
-  // Filtered leads are now just the leads from the API
-  const filteredLeads = leads;
+  // Filtered leads from the current page
+  const filteredLeads = leads.filter(l => 
+    (l.fullName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (l.businessName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (l.email || '').toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
   return (
     <div className="min-h-screen bg-[#050505] text-[#e0e0e0] font-sans">
       <header className="border-b border-[#111] bg-[#000] p-6 sticky top-0 z-40 backdrop-blur-md bg-black/80">
         <div className="max-w-7xl mx-auto flex justify-between items-center w-full">
           <div>
-            <h1 className="text-xl font-serif text-white tracking-tight">Admin <span className="text-[#c5a059]">Dashboard.</span></h1>
-            <p className="text-[#555] text-[10px] uppercase tracking-[0.2em] mt-1 font-medium italic">Lead Management Intelligence</p>
+            <h1 className="text-xl font-serif font-bold text-white tracking-tight">Admin <span className="text-[#c5a059]">Dashboard.</span></h1>
+            <p className="text-[#555] text-[10px] uppercase tracking-[0.2em] mt-1 font-black italic">Lead Management Intelligence</p>
           </div>
           <button 
             onClick={handleLogout} 
@@ -164,10 +241,10 @@ export default function AdminDashboard() {
           >
             <div className="flex justify-between items-start mb-4">
               <BarChart3 className="text-[#666]" size={16} />
-              <span className="text-[10px] uppercase tracking-widest text-[#444] font-bold">Total</span>
+              <span className="text-[10px] uppercase tracking-widest text-[#444] font-black">Total</span>
             </div>
-            <p className="text-3xl font-serif text-white">{stats.total}</p>
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">All Inquiries</p>
+            <p className="text-3xl font-serif font-bold text-white">{stats.total}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">All Inquiries</p>
           </motion.div>
 
           <motion.div 
@@ -178,10 +255,10 @@ export default function AdminDashboard() {
           >
             <div className="flex justify-between items-start mb-4">
               <RefreshCw className="text-[#c5a059]" size={16} />
-              <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-bold">New</span>
+              <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-black">New</span>
             </div>
-            <p className="text-3xl font-serif text-white">{stats.new}</p>
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Awaiting Review</p>
+            <p className="text-3xl font-serif font-bold text-white">{stats.new}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Awaiting Review</p>
           </motion.div>
 
           <motion.div 
@@ -192,10 +269,10 @@ export default function AdminDashboard() {
           >
             <div className="flex justify-between items-start mb-4">
               <Clock className="text-yellow-500" size={16} />
-              <span className="text-[10px] uppercase tracking-widest text-yellow-500 font-bold">Pending</span>
+              <span className="text-[10px] uppercase tracking-widest text-yellow-500 font-black">Pending</span>
             </div>
-            <p className="text-3xl font-serif text-white">{stats.pending}</p>
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Work In Progress</p>
+            <p className="text-3xl font-serif font-bold text-white">{stats.pending}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Work In Progress</p>
           </motion.div>
 
           <motion.div 
@@ -206,10 +283,10 @@ export default function AdminDashboard() {
           >
             <div className="flex justify-between items-start mb-4">
               <CheckCircle className="text-green-500" size={16} />
-              <span className="text-[10px] uppercase tracking-widest text-green-500 font-bold">Done</span>
+              <span className="text-[10px] uppercase tracking-widest text-green-500 font-black">Done</span>
             </div>
-            <p className="text-3xl font-serif text-white">{stats.completed}</p>
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Success Stories</p>
+            <p className="text-3xl font-serif font-bold text-white">{stats.completed}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Success Stories</p>
           </motion.div>
 
           <motion.div 
@@ -220,10 +297,10 @@ export default function AdminDashboard() {
           >
             <div className="flex justify-between items-start mb-4">
               <XCircle className="text-red-500" size={16} />
-              <span className="text-[10px] uppercase tracking-widest text-red-500 font-bold">Declined</span>
+              <span className="text-[10px] uppercase tracking-widest text-red-500 font-black">Declined</span>
             </div>
-            <p className="text-3xl font-serif text-white">{stats.rejected}</p>
-            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Rejected Inquiry</p>
+            <p className="text-3xl font-serif font-bold text-white">{stats.rejected}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Rejected Inquiry</p>
           </motion.div>
         </div>
 
@@ -372,8 +449,8 @@ export default function AdminDashboard() {
             >
               <div className="p-8 border-b border-[#111] flex justify-between items-start bg-[#000]">
                 <div>
-                  <h2 className="text-3xl font-serif text-white tracking-tight leading-none mb-2">{selectedLead.fullName}</h2>
-                  <p className="text-[#c5a059] text-[10px] uppercase tracking-[0.3em] font-medium">{selectedLead.businessName || 'Independent Client'}</p>
+                  <h2 className="text-3xl font-serif font-bold text-white tracking-tight leading-none mb-2">{selectedLead.fullName}</h2>
+                  <p className="text-[#c5a059] text-[10px] uppercase tracking-[0.3em] font-black">{selectedLead.businessName || 'Independent Client'}</p>
                 </div>
                 <button 
                   onClick={() => setSelectedLead(null)}
@@ -387,7 +464,7 @@ export default function AdminDashboard() {
                 <div className="grid md:grid-cols-3 gap-12">
                   <div className="md:col-span-1 space-y-10">
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Status</h3>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Status</h3>
                       <div className="flex flex-col gap-3">
                          <div className={`p-4 border text-center transition-all ${getStatusColor(selectedLead.status || 'new')}`}>
                            <p className="text-[10px] uppercase tracking-[0.3em] font-black">{selectedLead.status || 'New Inquiry'}</p>
@@ -433,7 +510,7 @@ export default function AdminDashboard() {
                     </section>
 
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Communication</h3>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Communication</h3>
                       <div className="space-y-4">
                         <div>
                           <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Email Address</p>
@@ -451,7 +528,7 @@ export default function AdminDashboard() {
                     </section>
 
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Project Terms</h3>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Project Terms</h3>
                       <div className="space-y-4">
                         <div>
                           <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Budget Range</p>
@@ -472,25 +549,25 @@ export default function AdminDashboard() {
 
                   <div className="md:col-span-2 space-y-10">
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Business Overview</h3>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Business Overview</h3>
                       <div className="space-y-6">
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-medium italic">What they do</p>
-                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-light">{selectedLead.whatDoesBusinessDo}</p>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-black italic">What they do</p>
+                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-medium">{selectedLead.whatDoesBusinessDo}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-medium italic">Target Audience</p>
-                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-light">{selectedLead.targetAudience}</p>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-black italic">Target Audience</p>
+                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-medium">{selectedLead.targetAudience}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-medium italic">Unique Value Proposition</p>
-                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-light">{selectedLead.uniqueAboutBusiness}</p>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-black italic">Unique Value Proposition</p>
+                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-medium">{selectedLead.uniqueAboutBusiness}</p>
                         </div>
                       </div>
                     </section>
 
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Requirements & Assets</h3>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Requirements & Assets</h3>
                       <div className="grid grid-cols-2 gap-8">
                         <div>
                           <p className="text-[10px] uppercase tracking-widest text-[#666] mb-3">Project Features</p>

@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { CheckCircle2, ChevronDown, Upload } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-const inputClasses = "w-full px-0 py-3 bg-transparent border-b border-[#333] text-[#e0e0e0] font-medium focus:ring-0 focus:border-[#c5a059] placeholder-[#555] transition-colors focus:outline-none";
+const inputClasses = "w-full px-0 py-3 bg-transparent border-b border-[#333] text-[#e0e0e0] font-bold focus:ring-0 focus:border-[#c5a059] placeholder-[#555] transition-colors focus:outline-none";
 
 interface InputFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -11,7 +11,7 @@ interface InputFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const InputField: React.FC<InputFieldProps> = ({ label, errorMessage, ...props }) => (
   <div className="mb-8 group">
-    <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+    <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
     <input
       {...props}
       className={`${inputClasses} hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}
@@ -83,10 +83,10 @@ export const PhoneField: React.FC<{
 
   return (
     <div ref={containerRef} className={`mb-8 group relative ${isOpen ? 'z-50' : 'z-30'}`}>
-      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+      <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div className={`flex border-b ${errorMessage ? 'border-red-500' : 'border-[#333] hover:border-[#555] focus-within:border-[#c5a059]'} transition-colors relative`}>
         <div 
-          className="flex items-center gap-1 min-w-[80px] bg-transparent py-3 pr-2 cursor-pointer text-[#e0e0e0] font-medium text-sm hover:text-white transition-colors"
+          className="flex items-center gap-1 min-w-[80px] bg-transparent py-3 pr-2 cursor-pointer text-[#e0e0e0] font-bold text-sm hover:text-white transition-colors"
           onClick={() => setIsOpen(!isOpen)}
         >
           {countryCode} <ChevronDown size={14} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
@@ -129,7 +129,7 @@ export const PhoneField: React.FC<{
         </AnimatePresence>
 
         <input
-          className={`flex-1 px-2 py-3 bg-transparent text-[#e0e0e0] font-light focus:ring-0 placeholder-[#444] focus:outline-none`}
+          className={`flex-1 px-2 py-3 bg-transparent text-[#e0e0e0] font-medium focus:ring-0 placeholder-[#444] focus:outline-none`}
           value={value}
           onChange={onChange}
           onBlur={onBlur}
@@ -158,7 +158,7 @@ interface TextAreaFieldProps extends React.TextareaHTMLAttributes<HTMLTextAreaEl
 
 export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessage, ...props }) => (
   <div className="mb-8 group">
-    <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+    <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
     <textarea
       {...props}
       className={`${inputClasses} resize-none min-h-[100px] hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}

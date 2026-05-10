@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // --- Global Deny ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && 
+             request.auth.token.email_verified == true && 
+             exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['fullName', 'email', 'createdAt']) &&
+             data.fullName is string && data.fullName.size() <= 100 &&
+             data.email is string && data.email.size() <= 100 &&
+             data.createdAt is string &&
+             (!('status' in data) || data.status in ['new', 'pending', 'completed', 'rejected']);
+    }
+
+    // --- Collections ---
+
+    // Leads: Public can CREATE, only Admins can READ/UPDATE/DELETE
+    match /leads/{leadId} {
+      allow create: if isValidLead(incoming());
+      
+      allow get, list: if isAdmin();
+      
+      allow update: if isAdmin() && 
+                    isValidLead(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      
+      allow delete: if isAdmin();
+    }
+
+    // Admins: Whitelist of emails. Only existing Admins can manage.
+    // Initial setup: The first admin must be added manually or via a special rule.
+    // For this environment, we assume the user's email is the first admin.
+    match /admins/{email} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || (isSignedIn() && email == 'kwamuisrael@gmail.com');
+    }
+  }
+}
