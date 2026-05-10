@@ -105,17 +105,18 @@ async function startServer() {
   app.post("/api/leads", async (req, res) => {
     console.log("POST /api/leads - Received request", { 
       hasBody: !!req.body, 
-      fullName: req.body?.fullName,
-      step: req.body?.step 
+      fullName: req.body?.fullName
     });
     try {
-      if (!req.body || !req.body.fullName) {
-        console.warn("POST /api/leads - Missing required fields in body");
-        return res.status(400).json({ error: "Missing required fields" });
-      }
-
-      const newLead = { ...req.body, id: Date.now(), createdAt: new Date().toISOString() };
       const db = await getDB();
+      const newLead = { 
+        ...req.body, 
+        fullName: req.body?.fullName || "Anonymous Client",
+        id: Date.now(), 
+        createdAt: new Date().toISOString(),
+        status: 'new'
+      };
+      
       db.leads.push(newLead);
       await saveDB(db);
 
@@ -123,7 +124,7 @@ async function startServer() {
       res.status(201).json({ id: newLead.id, message: "Lead submitted" });
     } catch (error) {
       console.error("POST /api/leads - Error:", error);
-      res.status(500).json({ error: "Failed to submit lead" });
+      res.status(500).json({ error: "Internal processing error" });
     }
   });
 
@@ -153,11 +154,20 @@ async function startServer() {
       const offset = (page - 1) * limit;
       const paginatedLeads = leads.slice(offset, offset + limit);
 
+      const stats = {
+        total: db.leads.length,
+        new: db.leads.filter((l: any) => !l.status || l.status === 'new').length,
+        pending: db.leads.filter((l: any) => l.status === 'pending').length,
+        completed: db.leads.filter((l: any) => l.status === 'completed').length,
+        rejected: db.leads.filter((l: any) => l.status === 'rejected').length,
+      };
+
       res.json({
         leads: paginatedLeads,
         total: totalCount,
         page,
-        totalPages: Math.ceil(totalCount / limit)
+        totalPages: Math.ceil(totalCount / limit),
+        stats
       });
     } catch (error) {
       console.error(error);
@@ -165,6 +175,33 @@ async function startServer() {
     }
   });
 
+
+  // Update Lead Status
+  app.patch("/api/leads/:id/status", async (req, res) => {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    console.log(`PATCH /api/leads/${id}/status - Request status: ${status}`);
+
+    try {
+      const db = await getDB();
+      const index = db.leads.findIndex((l: any) => l.id === parseInt(id));
+
+      if (index === -1) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+
+      db.leads[index].status = status;
+      db.leads[index].updatedAt = new Date().toISOString();
+      await saveDB(db);
+
+      console.log(`PATCH /api/leads/${id}/status - Success`);
+      res.json({ message: `Status updated to ${status}` });
+    } catch (error) {
+      console.error("PATCH /api/leads/status - Error:", error);
+      res.status(500).json({ error: "Failed to update status" });
+    }
+  });
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

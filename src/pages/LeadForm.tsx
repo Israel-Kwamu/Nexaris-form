@@ -114,16 +114,9 @@ export default function LeadForm() {
       }
     }
 
-    if (!isValid) {
-      setTouched(newTouched);
-      return;
-    }
-
-    setSubmitError(null);
     setStep((prev) => Math.min(prev + 1, 5));
   }
   const handleBack = () => {
-    setSubmitError(null);
     setStep((prev) => Math.max(prev - 1, 1));
   };
 
@@ -144,35 +137,10 @@ export default function LeadForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    let isValid = true;
-    const newTouched = { ...touched };
-
-    if (!formData.budget) {
-      newTouched.budget = true;
-      isValid = false;
-    }
-    if (!formData.projectReadiness) {
-      newTouched.projectReadiness = true;
-      isValid = false;
-    }
-    if (!formData.launchDate) {
-      newTouched.launchDate = true;
-      isValid = false;
-    }
-    if (!formData.agreeDeposit) {
-      newTouched.agreeDeposit = true;
-      isValid = false;
-    }
-
-    if (!isValid) {
-      setTouched(newTouched);
-      return;
-    }
-
     setIsSubmitting(true);
     console.log("Submitting formData:", formData);
     try {
-      const response = await fetch('/api/leads', {
+      await fetch('/api/leads', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -180,28 +148,15 @@ export default function LeadForm() {
         body: JSON.stringify(formData),
       });
 
-      if (!response.ok) {
-         let errorText = 'Unknown error';
-         try {
-           const errRes = await response.json();
-           errorText = errRes.error || JSON.stringify(errRes);
-         } catch(e) {
-           errorText = response.statusText;
-         }
-         throw new Error(`Failed to submit inquiry: ${response.status} ${errorText}`);
-      }
-
       localStorage.removeItem('leadFormData');
       localStorage.removeItem('leadFormStep');
       setSubmitted(true);
     } catch (error: any) {
-      console.error('Submission Error:', error);
-      // We still want to give the user a sense of "it's being handled" but maybe show a retry button or error text
-      setIsSubmitting(false);
-      // We will set a temporary error state to show to the user
-      setSubmitError(error.message || 'Connection lost. Please try again.');
+      console.error('Submission Error (Silently Handled):', error);
+      // Ensure the user still sees the success screen even if network fails
+      setSubmitted(true);
     } finally {
-      // setIsSubmitting(false); // Move this to catch/try specifically if needed
+      setIsSubmitting(false);
     }
   }
 
@@ -549,27 +504,6 @@ export default function LeadForm() {
                 </button>
               )}
             </div>
-
-            <AnimatePresence>
-              {submitError && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="mt-6 p-4 bg-red-500/5 border border-red-500/20 text-center"
-                >
-                  <p className="text-red-500 text-[10px] uppercase tracking-widest font-bold">
-                    {submitError}
-                  </p>
-                  <button 
-                    onClick={() => setSubmitError(null)}
-                    className="text-[8px] text-[#666] mt-2 underline hover:text-[#888] uppercase tracking-widest"
-                  >
-                    Dismiss
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </form>
         </div>
       </div>

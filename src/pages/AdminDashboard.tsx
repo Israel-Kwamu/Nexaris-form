@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw, BarChart3, Clock, CheckCircle, XCircle } from 'lucide-react';
 
 export default function AdminDashboard() {
   const [leads, setLeads] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<any>({ total: 0, new: 0, pending: 0, completed: 0, rejected: 0 });
   const navigate = useNavigate();
 
   // Pagination state
@@ -75,6 +76,7 @@ export default function AdminDashboard() {
       setTotalPages(data.totalPages);
       setTotalLeads(data.total);
       setHasNext(page < data.totalPages);
+      if (data.stats) setStats(data.stats);
     } catch (err) {
       console.error(err);
     } finally {
@@ -99,6 +101,39 @@ export default function AdminDashboard() {
     navigate('/admin/login');
   };
 
+  const updateLeadStatus = async (id: number, status: string) => {
+    try {
+      const token = localStorage.getItem('adminToken');
+      const response = await fetch(`/api/leads/${id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ status })
+      });
+
+      if (response.ok) {
+        // Refresh local state or just fetch again
+        fetchLeads();
+        if (selectedLead && selectedLead.id === id) {
+          setSelectedLead({ ...selectedLead, status });
+        }
+      }
+    } catch (err) {
+      console.error("Failed to update status", err);
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'pending': return 'text-yellow-500 border-yellow-500/20 bg-yellow-500/5';
+      case 'completed': return 'text-green-500 border-green-500/20 bg-green-500/5';
+      case 'rejected': return 'text-red-500 border-red-500/20 bg-red-500/5';
+      default: return 'text-[#c5a059] border-[#c5a059]/20 bg-[#c5a059]/5';
+    }
+  };
+
   // Filtered leads are now just the leads from the API
   const filteredLeads = leads;
 
@@ -120,6 +155,78 @@ export default function AdminDashboard() {
       </header>
       
       <main className="p-6 max-w-7xl mx-auto">
+        {/* Analysis Section */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="p-6 bg-[#000] border border-[#111] shadow-xl"
+          >
+            <div className="flex justify-between items-start mb-4">
+              <BarChart3 className="text-[#666]" size={16} />
+              <span className="text-[10px] uppercase tracking-widest text-[#444] font-bold">Total</span>
+            </div>
+            <p className="text-3xl font-serif text-white">{stats.total}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">All Inquiries</p>
+          </motion.div>
+
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="p-6 bg-[#000] border border-[#111] shadow-xl border-l-[#c5a059] border-l-2"
+          >
+            <div className="flex justify-between items-start mb-4">
+              <RefreshCw className="text-[#c5a059]" size={16} />
+              <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-bold">New</span>
+            </div>
+            <p className="text-3xl font-serif text-white">{stats.new}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Awaiting Review</p>
+          </motion.div>
+
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="p-6 bg-[#000] border border-[#111] shadow-xl border-l-yellow-500 border-l-2"
+          >
+            <div className="flex justify-between items-start mb-4">
+              <Clock className="text-yellow-500" size={16} />
+              <span className="text-[10px] uppercase tracking-widest text-yellow-500 font-bold">Pending</span>
+            </div>
+            <p className="text-3xl font-serif text-white">{stats.pending}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Work In Progress</p>
+          </motion.div>
+
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 }}
+            className="p-6 bg-[#000] border border-[#111] shadow-xl border-l-green-500 border-l-2"
+          >
+            <div className="flex justify-between items-start mb-4">
+              <CheckCircle className="text-green-500" size={16} />
+              <span className="text-[10px] uppercase tracking-widest text-green-500 font-bold">Done</span>
+            </div>
+            <p className="text-3xl font-serif text-white">{stats.completed}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Success Stories</p>
+          </motion.div>
+
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.4 }}
+            className="p-6 bg-[#000] border border-[#111] shadow-xl border-l-red-500 border-l-2"
+          >
+            <div className="flex justify-between items-start mb-4">
+              <XCircle className="text-red-500" size={16} />
+              <span className="text-[10px] uppercase tracking-widest text-red-500 font-bold">Declined</span>
+            </div>
+            <p className="text-3xl font-serif text-white">{stats.rejected}</p>
+            <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2">Rejected Inquiry</p>
+          </motion.div>
+        </div>
+
         <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
           <div className="relative w-full md:w-96 group">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#444] group-focus-within:text-[#c5a059] transition-colors" size={16} />
@@ -171,6 +278,7 @@ export default function AdminDashboard() {
                 <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Client Name</th>
                 <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Business</th>
                 <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Email</th>
+                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Status</th>
                 <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold text-right">Inquiry</th>
               </tr>
             </thead>
@@ -203,6 +311,11 @@ export default function AdminDashboard() {
                     <td className="p-4 text-sm font-medium text-[#e0e0e0] group-hover:text-[#c5a059] transition-colors">{lead.fullName}</td>
                     <td className="p-4 text-sm text-[#888] italic font-light">{lead.businessName || '-'}</td>
                     <td className="p-4 text-sm text-[#666] font-light">{lead.email}</td>
+                    <td className="p-4 text-xs">
+                      <span className={`px-2 py-1 border text-[9px] uppercase tracking-widest font-bold ${getStatusColor(lead.status || 'new')}`}>
+                        {lead.status || 'new'}
+                      </span>
+                    </td>
                     <td className="p-4 text-right">
                       <button 
                         onClick={() => setSelectedLead(lead)}
@@ -273,6 +386,52 @@ export default function AdminDashboard() {
               <div className="p-8 overflow-y-auto w-full custom-scrollbar">
                 <div className="grid md:grid-cols-3 gap-12">
                   <div className="md:col-span-1 space-y-10">
+                    <section>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Status</h3>
+                      <div className="flex flex-col gap-3">
+                         <div className={`p-4 border text-center transition-all ${getStatusColor(selectedLead.status || 'new')}`}>
+                           <p className="text-[10px] uppercase tracking-[0.3em] font-black">{selectedLead.status || 'New Inquiry'}</p>
+                         </div>
+                         
+                         <div className="grid grid-cols-1 gap-2 mt-2">
+                           {(!selectedLead.status || selectedLead.status === 'new') && (
+                             <div className="flex gap-2">
+                               <button 
+                                 onClick={() => updateLeadStatus(selectedLead.id, 'rejected')}
+                                 className="flex-1 px-4 py-2 bg-red-500/10 border border-red-500/30 text-red-500 text-[9px] uppercase font-bold tracking-widest hover:bg-red-500 hover:text-black transition-all"
+                               >
+                                 Reject
+                               </button>
+                               <button 
+                                 onClick={() => updateLeadStatus(selectedLead.id, 'pending')}
+                                 className="flex-1 px-4 py-2 bg-yellow-500/10 border border-yellow-500/30 text-yellow-500 text-[9px] uppercase font-bold tracking-widest hover:bg-yellow-500 hover:text-black transition-all"
+                               >
+                                 Confirm Order
+                               </button>
+                             </div>
+                           )}
+
+                           {selectedLead.status === 'pending' && (
+                             <button 
+                               onClick={() => updateLeadStatus(selectedLead.id, 'completed')}
+                               className="w-full px-4 py-3 bg-green-500 text-black text-[9px] uppercase font-black tracking-[0.2em] hover:bg-white transition-all shadow-lg"
+                             >
+                               Mark as Job Completed
+                             </button>
+                           )}
+
+                           {(selectedLead.status === 'completed' || selectedLead.status === 'rejected') && (
+                             <button 
+                               onClick={() => updateLeadStatus(selectedLead.id, 'new')}
+                               className="w-full px-4 py-2 bg-[#111] border border-[#222] text-[#666] text-[9px] uppercase font-bold tracking-widest hover:text-white transition-all"
+                             >
+                               Move back to Inquiry
+                             </button>
+                           )}
+                         </div>
+                      </div>
+                    </section>
+
                     <section>
                       <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Communication</h3>
                       <div className="space-y-4">
