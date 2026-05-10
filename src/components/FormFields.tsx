@@ -80,14 +80,14 @@ export const PhoneField: React.FC<{
   ];
 
   return (
-    <div className="mb-8 group relative z-10">
+    <div className={`mb-8 group relative ${isOpen ? 'z-50' : 'z-30'}`}>
       <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
-      <div className={`flex border-b ${errorMessage ? 'border-red-500' : 'border-[#333] focus-within:border-[#c5a059]'} transition-colors relative`}>
+      <div className={`flex border-b ${errorMessage ? 'border-red-500' : 'border-[#333] hover:border-[#555] focus-within:border-[#c5a059]'} transition-colors relative`}>
         <div 
-          className="flex items-center gap-1 min-w-[80px] bg-transparent py-3 pr-2 cursor-pointer text-[#e0e0e0] font-light text-sm hover:text-white transition-colors"
+          className="flex items-center gap-1 min-w-[80px] bg-transparent py-3 pr-2 cursor-pointer text-[#e0e0e0] font-medium text-sm hover:text-white transition-colors"
           onClick={() => setIsOpen(!isOpen)}
         >
-          {countryCode} <ChevronDown size={14} className="text-[#666]" />
+          {countryCode} <ChevronDown size={14} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
         </div>
         {isOpen && (
           <>
@@ -96,21 +96,27 @@ export const PhoneField: React.FC<{
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2 }}
-              className="absolute top-full left-0 w-48 bg-[#1a1a1a] border border-[#333] mt-1 z-20 shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
+              className="absolute top-full left-0 w-48 bg-[#1a1a1a] border border-[#333] mt-2 z-20 flex flex-col shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
             >
               <div className="max-h-48 overflow-y-auto px-2 py-2 custom-scrollbar">
-                {countryCodes.map(c => (
-                  <div
-                    key={c.code}
-                    className={`flex justify-between items-center p-3 text-sm cursor-pointer mb-1 rounded transition-all ${countryCode === c.code ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
-                    onClick={() => {
-                      onCountryCodeChange(c.code);
-                      setIsOpen(false);
-                    }}
-                  >
-                    <span>{c.label}</span>
-                  </div>
-                ))}
+                {countryCodes.map(c => {
+                  const isSelected = countryCode === c.code;
+                  return (
+                    <div
+                      key={c.code}
+                      className={`flex justify-between items-center p-3 text-sm cursor-pointer mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
+                      onClick={() => {
+                        onCountryCodeChange(c.code);
+                        setIsOpen(false);
+                      }}
+                    >
+                      <span>{c.label}</span>
+                      <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                         {isSelected && <CheckCircle2 size={12} className="text-black" />}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </motion.div>
           </>
@@ -173,10 +179,10 @@ export const MultiSelect: React.FC<{
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="mb-8 relative z-20 group">
-      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+    <div className={`mb-8 relative group ${isOpen ? 'z-50' : 'z-30'}`}>
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div
-        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent ${errorMessage ? "border-red-500" : ""}`}
+        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent border-b hover:border-[#555] ${errorMessage ? "border-red-500" : "border-[#333]"}`}
         onClick={(e) => {
           e.stopPropagation();
           setIsOpen(!isOpen);
@@ -198,7 +204,7 @@ export const MultiSelect: React.FC<{
             {options.map(option => (
                <div 
                  key={option} 
-                 className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'} `}
+                 className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'} `}
                  onClick={(e) => {
                    e.stopPropagation();
                    if (selected.includes(option)) {
@@ -259,10 +265,10 @@ export const SelectField: React.FC<{
   }
 
   return (
-    <div className="mb-8 relative z-10 group">
+    <div className={`mb-8 relative group ${isOpen ? 'z-50' : 'z-30'}`}>
       <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div
-        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent ${errorMessage ? "border-red-500" : ""}`}
+        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent border-b hover:border-[#555] ${errorMessage ? "border-red-500" : "border-[#333]"}`}
         onClick={(e) => {
           e.stopPropagation();
           setIsOpen(!isOpen);
@@ -292,32 +298,20 @@ export const SelectField: React.FC<{
                  return (
                    <div 
                      key={optValue} 
-                     className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
+                     className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
                      onClick={(e) => {
                         e.stopPropagation();
                         onChange(optValue);
+                        setIsOpen(false);
                      }}
                    >
                       <span>{optLabel}</span>
-                      <div className={`w-4 h-4 border rounded-full flex items-center justify-center transition-colors ${isSelected ? 'border-[#c5a059] bg-[#c5a059]' : 'border-[#333]'}`}>
-                         {isSelected && <div className="w-1.5 h-1.5 bg-black rounded-full" />}
+                      <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                         {isSelected && <CheckCircle2 size={12} className="text-black" />}
                       </div>
                    </div>
                  );
               })}
-            </div>
-            <div className="border-t border-[#333] p-4 bg-[#1a1a1a]">
-               <button
-                 type="button"
-                 className="w-full py-3 bg-[#222] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black transition-all"
-                 onClick={(e) => {
-                   e.stopPropagation();
-                   setIsOpen(false);
-                   if (onBlur) onBlur({ target: { name }});
-                 }}
-               >
-                 Confirm Selection
-               </button>
             </div>
           </motion.div>
         </>
