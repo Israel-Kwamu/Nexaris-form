@@ -534,6 +534,18 @@ export default function AdminDashboard() {
                     <td className="p-4 text-right">
                       <div className="flex justify-end gap-2">
                         <button 
+                          onClick={() => {
+                            setSelectedLead(lead);
+                            const subject = encodeURIComponent(`Project Inquiry Follow-up - ${lead.businessName || lead.fullName}`);
+                            const body = encodeURIComponent(`Hello ${lead.fullName},\n\nThank you for reaching out to us regarding your project inquiry. We've reviewed your brief and would love to discuss further...\n\nBest regards,\nAdmin Team`);
+                            window.location.href = `mailto:${lead.email}?subject=${subject}&body=${body}`;
+                          }}
+                          className="text-[#333] hover:text-[#c5a059] transition-all p-2 transform hover:scale-110"
+                          title="Quick Reply"
+                        >
+                          <Mail size={16} />
+                        </button>
+                        <button 
                           onClick={() => setSelectedLead(lead)}
                           className="text-[#333] hover:text-[#c5a059] transition-all p-2 transform hover:scale-110"
                           title="View Details"
