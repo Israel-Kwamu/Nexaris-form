@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../lib/firebase';
 import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, User } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { InputField } from '../components/FormFields';
 
 export default function AdminLogin() {
@@ -18,6 +18,20 @@ export default function AdminLogin() {
     const adminSnap = await getDoc(adminRef);
 
     if (adminSnap.exists() || user.email === 'kwamuisrael@gmail.com') {
+      // Bootstrap admin if it's the owner and doesn't exist
+      if (!adminSnap.exists() && user.email === 'kwamuisrael@gmail.com') {
+        try {
+          await setDoc(adminRef, {
+            email: user.email,
+            role: 'owner',
+            createdAt: serverTimestamp(),
+            lastLogin: serverTimestamp()
+          });
+        } catch (e) {
+          console.error("Failed to bootstrap admin", e);
+          // Continue anyway because rules allow it by email
+        }
+      }
       navigate('/admin');
     } else {
       await auth.signOut();

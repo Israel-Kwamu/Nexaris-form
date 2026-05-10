@@ -351,8 +351,8 @@ export const FileUploadField: React.FC<{
     if (!file) return;
     setFileError(null);
 
-    if (file.size > 5 * 1024 * 1024) {
-      setFileError("File too large. Please upload a file smaller than 5MB.");
+    if (file.size > 0.5 * 1024 * 1024) {
+      setFileError("File too large. Please upload a file smaller than 500KB to ensure successful submission.");
       return;
     }
 

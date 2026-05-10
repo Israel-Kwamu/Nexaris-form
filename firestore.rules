@@ -13,8 +13,9 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() && 
-             request.auth.token.email_verified == true && 
-             exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
+             (request.auth.token.email == 'kwamuisrael@gmail.com' || 
+              (request.auth.token.email_verified == true && 
+               exists(/databases/$(database)/documents/admins/$(request.auth.token.email))));
     }
 
     function incoming() {
@@ -31,23 +32,25 @@ service cloud.firestore {
 
     function isValidLead(data) {
       return data.keys().hasAll(['fullName', 'email', 'createdAt']) &&
-             data.fullName is string && data.fullName.size() <= 150 &&
-             data.email is string && data.email.size() <= 150 &&
+             data.fullName is string && data.fullName.size() <= 200 &&
+             data.email is string && data.email.size() <= 200 &&
              data.createdAt is timestamp &&
-             (!('status' in data) || data.status in ['new', 'pending', 'completed', 'rejected']);
+             (!('status' in data) || data.status in ['new', 'pending', 'completed', 'rejected']) &&
+             (!('logoFile' in data) || data.logoFile is string && data.logoFile.size() <= 900000);
     }
 
     // --- Collections ---
 
     // Leads: Public can CREATE, only Admins can READ/UPDATE/DELETE
     match /leads/{leadId} {
-      allow create: if isValidLead(incoming());
+      allow create: if isValidLead(incoming()) && incoming().createdAt == request.time;
       
       allow get, list: if isAdmin();
       
       allow update: if isAdmin() && 
                     isValidLead(incoming()) && 
-                    incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+                    (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                     incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'internalNotes']));
       
       allow delete: if isAdmin();
     }

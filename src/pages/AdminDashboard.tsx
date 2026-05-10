@@ -59,6 +59,8 @@ export default function AdminDashboard() {
   const [firstVisible, setFirstVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
 
+  const [error, setError] = useState<string | null>(null);
+
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -109,13 +111,16 @@ export default function AdminDashboard() {
         completed: completedCount.data().count,
         rejected: rejectedCount.data().count,
       });
-    } catch (err) {
+      setError(null);
+    } catch (err: any) {
       console.error("Failed to fetch stats", err);
+      setError("Failed to sync statistics. Check your connection or permissions.");
     }
   };
 
   const fetchLeads = useCallback(async (isNext = false) => {
     setLoading(true);
+    setError(null);
     const path = 'leads';
     try {
       let constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
@@ -148,12 +153,13 @@ export default function AdminDashboard() {
       setHasNext(querySnapshot.docs.length === pageSize);
       
       fetchStats();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setError(err.message || "Failed to fetch leads.");
     } finally {
       setLoading(false);
     }
-  }, [pageSize]); // Removed lastVisible and searchTerm from deps to prevent loops
+  }, [pageSize, lastVisible]); // lastVisible needed for proper next page logic if called externally
 
   useEffect(() => {
     fetchLeads();
@@ -244,6 +250,12 @@ export default function AdminDashboard() {
       </header>
       
       <main className="p-6 max-w-7xl mx-auto">
+        {error && (
+          <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] uppercase tracking-widest font-black flex justify-between items-center">
+            <span>{error}</span>
+            <button onClick={() => fetchLeads()} className="underline hover:text-white">Retry</button>
+          </div>
+        )}
         {/* Analysis Section */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
           <motion.div 
