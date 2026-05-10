@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { CheckCircle2, ChevronDown, Upload } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 
 const inputClasses = "w-full px-0 py-3 bg-transparent border-b border-[#333] text-[#e0e0e0] font-medium focus:ring-0 focus:border-[#c5a059] placeholder-[#555] transition-colors focus:outline-none";
 
@@ -39,6 +39,8 @@ export const PhoneField: React.FC<{
   name?: string;
 }> = ({ label, errorMessage, value, onChange, onBlur, countryCode, onCountryCodeChange, name }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
   const countryCodes = [
     { code: '+1', label: 'US/CA (+1)' },
     { code: '+44', label: 'UK (+44)' },
@@ -80,7 +82,7 @@ export const PhoneField: React.FC<{
   ];
 
   return (
-    <div className={`mb-8 group relative ${isOpen ? 'z-50' : 'z-30'}`}>
+    <div ref={containerRef} className={`mb-8 group relative ${isOpen ? 'z-50' : 'z-30'}`}>
       <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div className={`flex border-b ${errorMessage ? 'border-red-500' : 'border-[#333] hover:border-[#555] focus-within:border-[#c5a059]'} transition-colors relative`}>
         <div 
@@ -89,38 +91,43 @@ export const PhoneField: React.FC<{
         >
           {countryCode} <ChevronDown size={14} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
         </div>
-        {isOpen && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} />
-            <motion.div 
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2 }}
-              className="absolute top-full left-0 w-48 bg-[#1a1a1a] border border-[#333] mt-2 z-20 flex flex-col shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
-            >
-              <div className="max-h-48 overflow-y-auto px-2 py-2 custom-scrollbar">
-                {countryCodes.map(c => {
-                  const isSelected = countryCode === c.code;
-                  return (
-                    <div
-                      key={c.code}
-                      className={`flex justify-between items-center p-3 text-sm cursor-pointer mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
-                      onClick={() => {
-                        onCountryCodeChange(c.code);
-                        setIsOpen(false);
-                      }}
-                    >
-                      <span>{c.label}</span>
-                      <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
-                         {isSelected && <CheckCircle2 size={12} className="text-black" />}
+        
+        <AnimatePresence>
+          {isOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
+              <motion.div 
+                initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                className="absolute top-full left-0 w-64 bg-[#111] border border-[#222] mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-sm"
+              >
+                <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
+                  {countryCodes.map(c => {
+                    const isSelected = countryCode === c.code;
+                    return (
+                      <div
+                        key={c.code}
+                        className={`flex justify-between items-center p-3 text-sm cursor-pointer mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white'}`}
+                        onClick={() => {
+                          onCountryCodeChange(c.code);
+                          setIsOpen(false);
+                        }}
+                      >
+                        <span>{c.label}</span>
+                        <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                           {isSelected && <CheckCircle2 size={12} className="text-black" />}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
-          </>
-        )}
+                    );
+                  })}
+                </div>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+
         <input
           className={`flex-1 px-2 py-3 bg-transparent text-[#e0e0e0] font-light focus:ring-0 placeholder-[#444] focus:outline-none`}
           value={value}
@@ -154,7 +161,7 @@ export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessag
     <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
     <textarea
       {...props}
-      className={`${inputClasses} resize-none ${errorMessage ? "border-red-500" : ""}`}
+      className={`${inputClasses} resize-none min-h-[100px] hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}
       rows={3}
     />
     {errorMessage && (
@@ -183,56 +190,56 @@ export const MultiSelect: React.FC<{
       <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div
         className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent border-b hover:border-[#555] ${errorMessage ? "border-red-500" : "border-[#333]"}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          setIsOpen(!isOpen);
-        }}
+        onClick={() => setIsOpen(!isOpen)}
       >
          <span className={selected.length === 0 ? "text-[#444]" : "text-[#e0e0e0]"}>{selected.length === 0 ? "Select options..." : `${selected.length} selected`}</span>
          <ChevronDown size={16} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
       </div>
-      {isOpen && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} />
-          <motion.div 
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="absolute top-full left-0 w-full bg-[#1a1a1a] border border-[#333] mt-2 z-20 flex flex-col shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
-          >
-            <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
-            {options.map(option => (
-               <div 
-                 key={option} 
-                 className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'} `}
-                 onClick={(e) => {
-                   e.stopPropagation();
-                   if (selected.includes(option)) {
-                     onChange(selected.filter(item => item !== option));
-                   } else {
-                     onChange([...selected, option]);
-                   }
-                 }}
-               >
-                  <span>{option}</span>
-                  <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${selected.includes(option) ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
-                     {selected.includes(option) && <CheckCircle2 size={12} className="text-black" />}
+
+      <AnimatePresence>
+        {isOpen && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
+            <motion.div 
+              initial={{ opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="absolute top-full left-0 w-full bg-[#111] border border-[#222] mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-sm"
+            >
+              <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
+                {options.map(option => (
+                  <div 
+                    key={option} 
+                    className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white'} `}
+                    onClick={() => {
+                      if (selected.includes(option)) {
+                        onChange(selected.filter(item => item !== option));
+                      } else {
+                        onChange([...selected, option]);
+                      }
+                    }}
+                  >
+                    <span>{option}</span>
+                    <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${selected.includes(option) ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                      {selected.includes(option) && <CheckCircle2 size={12} className="text-black" />}
+                    </div>
                   </div>
-               </div>
-            ))}
-          </div>
-          <div className="border-t border-[#333] p-4 bg-[#1a1a1a]">
-             <button
-               type="button"
-               className="w-full py-3 bg-[#222] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black transition-all"
-               onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}
-             >
-               Confirm Selection
-             </button>
-          </div>
-        </motion.div>
-        </>
-      )}
+                ))}
+              </div>
+              <div className="border-t border-[#222] p-4 bg-[#0a0a0a]">
+                <button
+                  type="button"
+                  className="w-full py-3 bg-[#111] border border-[#222] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black hover:border-[#c5a059] transition-all"
+                  onClick={() => setIsOpen(false)}
+                >
+                  Confirm Selection
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
       {errorMessage && (
         <motion.p 
           initial={{ opacity: 0, y: -5 }}
@@ -269,53 +276,52 @@ export const SelectField: React.FC<{
       <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
       <div
         className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent border-b hover:border-[#555] ${errorMessage ? "border-red-500" : "border-[#333]"}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          setIsOpen(!isOpen);
-        }}
+        onClick={() => setIsOpen(!isOpen)}
       >
          <span className={displayValue ? "text-[#e0e0e0]" : "text-[#444]"}>{displayValue || placeholder}</span>
          <ChevronDown size={16} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
       </div>
-      {isOpen && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={(e) => {
-            e.stopPropagation();
-            setIsOpen(false);
-            if (onBlur) onBlur({ target: { name }});
-          }} />
-          <motion.div 
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="absolute top-full left-0 w-full bg-[#1a1a1a] border border-[#333] mt-2 z-20 flex flex-col shadow-[0_10px_40px_rgba(0,0,0,0.8)]"
-          >
-            <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
-              {options.map(option => {
-                 const optValue = typeof option === 'string' ? option : option.value;
-                 const optLabel = typeof option === 'string' ? option : option.label;
-                 const isSelected = value === optValue;
-                 return (
-                   <div 
-                     key={optValue} 
-                     className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-[#c5a059]'}`}
-                     onClick={(e) => {
-                        e.stopPropagation();
-                        onChange(optValue);
-                        setIsOpen(false);
-                     }}
-                   >
-                      <span>{optLabel}</span>
-                      <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
-                         {isSelected && <CheckCircle2 size={12} className="text-black" />}
-                      </div>
-                   </div>
-                 );
-              })}
-            </div>
-          </motion.div>
-        </>
-      )}
+
+      <AnimatePresence>
+        {isOpen && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => {
+              setIsOpen(false);
+              if (onBlur) onBlur({ target: { name }});
+            }} />
+            <motion.div 
+              initial={{ opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="absolute top-full left-0 w-full bg-[#111] border border-[#222] mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-sm"
+            >
+              <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
+                {options.map(option => {
+                   const optValue = typeof option === 'string' ? option : option.value;
+                   const optLabel = typeof option === 'string' ? option : option.label;
+                   const isSelected = value === optValue;
+                   return (
+                     <div 
+                       key={optValue} 
+                       className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white'}`}
+                       onClick={() => {
+                          onChange(optValue);
+                          setIsOpen(false);
+                       }}
+                     >
+                        <span>{optLabel}</span>
+                        <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                           {isSelected && <CheckCircle2 size={12} className="text-black" />}
+                        </div>
+                     </div>
+                   );
+                })}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
       {errorMessage && (
         <motion.p 
           initial={{ opacity: 0, y: -5 }}

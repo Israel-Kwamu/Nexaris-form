@@ -4,17 +4,29 @@ import { AnimatePresence, motion } from 'motion/react';
 import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
 
 export default function LeadForm() {
-  const [step, setStep] = useState(1);
-  const [formData, setFormData] = useState<any>({
+  const initialFormData = {
       fullName: '', businessName: '', email: '', phoneNumber: '', countryCode: '+1', preferredContactMethod: '',
       whatDoesBusinessDo: '', describeProducts: '', targetAudience: '', uniqueAboutBusiness: '',
       projectPurpose: [], visitorActions: [], projectFeatures: [],
       hasLogo: '', logoFile: '', logoFileName: '', stylePreferences: [], ownDomain: '', contentNeeds: '',
       budget: '', launchDate: '', projectReadiness: '', agreeDeposit: false
-  });
+  };
+
+  const [step, setStep] = useState(1);
+  const [formData, setFormData] = useState<any>(initialFormData);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const resetForm = () => {
+    if (window.confirm("Are you sure you want to reset the form? All entered data will be lost.")) {
+      setFormData(initialFormData);
+      setStep(1);
+      setTouched({});
+      localStorage.removeItem('leadFormData');
+      localStorage.removeItem('leadFormStep');
+    }
+  };
 
   useEffect(() => {
     const savedData = localStorage.getItem('leadFormData');
@@ -222,8 +234,8 @@ export default function LeadForm() {
       </div>
 
       {/* Left Sidebar */}
-      <div className="w-full md:w-5/12 lg:w-4/12 bg-[#050505] p-8 md:p-12 lg:p-16 flex flex-col justify-between border-b md:border-b-0 md:border-r border-[#111] md:h-screen md:sticky md:top-0">
-        <div>
+      <div className="w-full md:w-5/12 lg:w-4/12 bg-[#050505] p-10 md:p-12 lg:p-16 flex flex-col justify-center md:justify-between border-b md:border-b-0 md:border-r border-[#111] md:h-screen md:sticky md:top-0">
+        <div className="mb-8 md:mb-0">
           <h1 className="text-4xl md:text-5xl font-serif text-white mb-6 tracking-tight leading-tight">Project<br/>Inquiry.</h1>
           <p className="text-sm text-[#888] font-light leading-relaxed max-w-xs">We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
         </div>
@@ -384,7 +396,7 @@ export default function LeadForm() {
 
                     <MultiSelect
                       label="Preferred colors & style"
-                      options={['Modern', 'Minimal', 'Luxury', 'Bold', 'Corporate', 'Creative', 'Dark Theme', 'Light Theme']}
+                      options={['Modern', 'Minimal', 'Luxury', 'Bold', 'Corporate', 'Creative', 'Dark Theme', 'Light Theme', 'Typography preferences', 'Color palette ideas', 'Layout examples']}
                       selected={formData.stylePreferences}
                       onChange={(selected) => setFormData((prev: any) => ({ ...prev, stylePreferences: selected }))}
                     />
@@ -465,13 +477,23 @@ export default function LeadForm() {
             </AnimatePresence>
 
             <div className="mt-16 flex items-center justify-between">
-              <button 
-                type="button" 
-                onClick={handleBack} 
-                className={`text-[10px] uppercase tracking-widest text-[#666] hover:text-white transition-colors flex items-center gap-3 py-3 ${step === 1 ? 'opacity-0 pointer-events-none' : ''}`}
-              >
-                <ArrowLeft size={16} /> Previous
-              </button>
+              <div className="flex items-center gap-8">
+                <button 
+                  type="button" 
+                  onClick={handleBack} 
+                  className={`text-[10px] uppercase tracking-widest text-[#666] hover:text-white transition-colors flex items-center gap-3 py-3 ${step === 1 ? 'opacity-0 pointer-events-none' : ''}`}
+                >
+                  <ArrowLeft size={16} /> Previous
+                </button>
+
+                <button 
+                  type="button" 
+                  onClick={resetForm}
+                  className="text-[10px] uppercase tracking-widest text-[#666] hover:text-red-500 transition-colors py-3"
+                >
+                  Reset Form
+                </button>
+              </div>
               
               {step < 5 ? (
                 <button 

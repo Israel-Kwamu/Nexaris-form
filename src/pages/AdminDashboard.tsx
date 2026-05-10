@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown } from 'lucide-react';
 
 export default function AdminDashboard() {
   const [leads, setLeads] = useState<any[]>([]);
@@ -95,14 +95,19 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#050505] text-[#e0e0e0] font-sans">
-      <header className="border-b border-[#222] bg-[#000] p-6 flex justify-between items-center">
-        <div>
-          <h1 className="text-xl font-serif text-white tracking-tight">Admin Dashboard</h1>
-          <p className="text-[#666] text-xs uppercase tracking-widest mt-1">Lead Management</p>
+      <header className="border-b border-[#111] bg-[#000] p-6 sticky top-0 z-40 backdrop-blur-md bg-black/80">
+        <div className="max-w-7xl mx-auto flex justify-between items-center w-full">
+          <div>
+            <h1 className="text-xl font-serif text-white tracking-tight">Admin <span className="text-[#c5a059]">Dashboard.</span></h1>
+            <p className="text-[#555] text-[10px] uppercase tracking-[0.2em] mt-1 font-medium italic">Lead Management Intelligence</p>
+          </div>
+          <button 
+            onClick={handleLogout} 
+            className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-4 py-2 hover:border-[#c5a059]/50"
+          >
+            <LogOut size={14} /> Logout
+          </button>
         </div>
-        <button onClick={handleLogout} className="flex items-center gap-2 text-sm text-[#888] hover:text-white transition-colors">
-          <LogOut size={16} /> Logout
-        </button>
       </header>
       
       <main className="p-6 max-w-7xl mx-auto">
@@ -118,17 +123,20 @@ export default function AdminDashboard() {
             />
           </div>
           
-          <div className="flex items-center gap-4 text-sm w-full md:w-auto">
+          <div className="flex items-center gap-4 text-sm w-full md:w-auto justify-between md:justify-end">
             <label className="text-[#888]">Rows per page:</label>
-            <select 
-              value={pageSize} 
-              onChange={(e) => setPageSize(Number(e.target.value))}
-              className="bg-[#111] border border-[#222] px-4 py-2 text-white focus:outline-none focus:border-[#c5a059]"
-            >
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-            </select>
+            <div className="relative group">
+              <select 
+                value={pageSize} 
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="appearance-none bg-[#111] border border-[#222] px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] transition-colors cursor-pointer rounded-sm"
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#666] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
+            </div>
           </div>
         </div>
 
