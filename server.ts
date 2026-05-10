@@ -89,15 +89,26 @@ async function startServer() {
 
   // Submit Lead
   app.post("/api/leads", async (req, res) => {
+    console.log("POST /api/leads - Received request", { 
+      hasBody: !!req.body, 
+      fullName: req.body?.fullName,
+      step: req.body?.step 
+    });
     try {
+      if (!req.body || !req.body.fullName) {
+        console.warn("POST /api/leads - Missing required fields in body");
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
       const newLead = { ...req.body, id: Date.now(), createdAt: new Date().toISOString() };
       const db = await getDB();
       db.leads.push(newLead);
       await saveDB(db);
 
+      console.log("POST /api/leads - Lead saved successfully", { id: newLead.id });
       res.status(201).json({ id: newLead.id, message: "Lead submitted" });
     } catch (error) {
-      console.error(error);
+      console.error("POST /api/leads - Error:", error);
       res.status(500).json({ error: "Failed to submit lead" });
     }
   });

@@ -52,9 +52,9 @@ export default function AdminLogin() {
           {error && <p className="text-red-500 text-xs mb-4">{error}</p>}
           <button 
             type="submit" 
-            className="w-full py-4 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.2em] font-semibold hover:bg-white transition-colors"
+            className="w-full py-4 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.3em] font-bold hover:bg-white transition-all transform active:scale-95 shadow-xl"
           >
-            Sign In
+            Authenticate
           </button>
         </form>
       </div>

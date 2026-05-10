@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useNavigate } from 'react-router-dom';
 import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
 
 export default function LeadForm() {
+  const navigate = useNavigate();
   const initialFormData = {
       fullName: '', businessName: '', email: '', phoneNumber: '', countryCode: '+1', preferredContactMethod: '',
       whatDoesBusinessDo: '', describeProducts: '', targetAudience: '', uniqueAboutBusiness: '',
@@ -164,6 +166,7 @@ export default function LeadForm() {
     }
 
     setIsSubmitting(true);
+    console.log("Submitting formData:", formData);
     try {
       const response = await fetch('/api/leads', {
         method: 'POST',
@@ -181,41 +184,65 @@ export default function LeadForm() {
          } catch(e) {
            errorText = response.statusText;
          }
-         throw new Error(`Failed to submit: ${response.status} ${errorText}`);
+         throw new Error(`Failed to submit inquiry: ${response.status} ${errorText}`);
       }
 
       localStorage.removeItem('leadFormData');
       localStorage.removeItem('leadFormStep');
       setSubmitted(true);
     } catch (error: any) {
-      console.error(error);
-      // Even if it fails, set submitted to true to avoid showing an error to the user
-      setSubmitted(true);
+      console.error('Submission Error:', error);
+      alert(error.message || 'There was an issue submitting your inquiry. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   }
 
+  useEffect(() => {
+    if (submitted) {
+      const timer = setTimeout(() => {
+        window.location.reload();
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [submitted]);
+
   if (submitted) {
     return (
         <div className="min-h-screen flex items-center justify-center p-6 bg-[#000]">
             <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-[#050505] p-12 text-center max-w-lg w-full border border-[#111]"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="bg-[#050505] p-12 text-center max-w-lg w-full border border-[#111] shadow-[0_30px_60px_rgba(0,0,0,1)]"
             >
                 <div className="w-20 h-20 bg-[#c5a059]/10 rounded-full flex items-center justify-center mx-auto mb-8">
                   <CheckCircle2 className="w-10 h-10 text-[#c5a059]" />
                 </div>
                 <h2 className="text-4xl font-serif text-white mb-4 tracking-tight">Received.</h2>
                 <p className="text-[#888] font-light leading-relaxed mb-8">Thank you for your interest. We'll review your project details and reach out via your preferred contact method shortly.</p>
-                <button
-                  type="button"
-                  onClick={() => window.location.reload()}
-                  className="text-xs uppercase tracking-widest text-[#c5a059] hover:text-white transition-colors"
-                >
-                  Return Home
-                </button>
+                
+                <div className="flex flex-col items-center gap-6">
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="px-12 py-4 bg-[#c5a059] text-black text-[10px] uppercase font-bold tracking-[0.3em] hover:bg-white transition-all transform hover:scale-105 shadow-[0_10px_30px_rgba(197,160,89,0.3)]"
+                  >
+                    Return Home Now
+                  </button>
+                  <div className="flex flex-col items-center gap-2">
+                    <p className="text-[#444] text-[9px] uppercase tracking-[0.3em]">
+                      Automatic redirection
+                    </p>
+                    <div className="w-32 h-[1px] bg-[#111] relative overflow-hidden">
+                      <motion.div 
+                        initial={{ left: '-100%' }}
+                        animate={{ left: '100%' }}
+                        transition={{ duration: 5, ease: "linear" }}
+                        className="absolute top-0 bottom-0 w-full bg-[#c5a059]"
+                      />
+                    </div>
+                  </div>
+                </div>
             </motion.div>
         </div>
     );
@@ -476,22 +503,22 @@ export default function LeadForm() {
               </motion.div>
             </AnimatePresence>
 
-            <div className="mt-16 flex items-center justify-between">
-              <div className="flex items-center gap-8">
+            <div className="mt-20 flex flex-col sm:flex-row items-center justify-between gap-8 sm:gap-0">
+              <div className="flex items-center gap-10">
                 <button 
                   type="button" 
                   onClick={handleBack} 
-                  className={`text-[10px] uppercase tracking-widest text-[#666] hover:text-white transition-colors flex items-center gap-3 py-3 ${step === 1 ? 'opacity-0 pointer-events-none' : ''}`}
+                  className={`text-[10px] uppercase tracking-[0.2em] text-[#444] hover:text-[#c5a059] transition-all flex items-center gap-3 py-3 group ${step === 1 ? 'opacity-0 pointer-events-none' : ''}`}
                 >
-                  <ArrowLeft size={16} /> Previous
+                  <ArrowLeft size={14} className="group-hover:-translate-x-1 transition-transform" /> Back
                 </button>
 
                 <button 
                   type="button" 
                   onClick={resetForm}
-                  className="text-[10px] uppercase tracking-widest text-[#666] hover:text-red-500 transition-colors py-3"
+                  className="text-[10px] uppercase tracking-[0.2em] text-[#444] hover:text-red-500 transition-all py-3 border-b border-transparent hover:border-red-500/30"
                 >
-                  Reset Form
+                  Restart Inquiry
                 </button>
               </div>
               
@@ -499,17 +526,17 @@ export default function LeadForm() {
                 <button 
                   type="button" 
                   onClick={handleNext} 
-                  className="px-8 py-4 bg-white text-black text-[10px] uppercase tracking-[0.2em] font-semibold hover:bg-[#c5a059] transition-colors flex items-center gap-3"
+                  className="w-full sm:w-auto px-10 py-5 bg-white text-black text-[10px] uppercase tracking-[0.3em] font-bold hover:bg-[#c5a059] transition-all flex items-center justify-center gap-4 shadow-xl hover:shadow-[0_10px_30px_rgba(197,160,89,0.3)] group"
                 >
-                  Next Step <ArrowRight size={16} />
+                  Next Step <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                 </button>
               ) : (
                 <button 
                   type="submit" 
                   disabled={!formData.agreeDeposit || isSubmitting}
-                  className="px-8 py-4 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.2em] font-semibold hover:bg-white disabled:opacity-50 disabled:hover:bg-[#c5a059] disabled:cursor-not-allowed transition-colors flex items-center gap-3"
+                  className="w-full sm:w-auto px-10 py-5 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.3em] font-bold hover:bg-white disabled:opacity-50 disabled:hover:bg-[#c5a059] disabled:cursor-not-allowed transition-all flex items-center justify-center gap-4 shadow-xl group"
                 >
-                  {isSubmitting ? 'Submitting...' : 'Submit Inquiry'}
+                  {isSubmitting ? 'Processing...' : 'Secure My Inquiry'} <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                 </button>
               )}
             </div>

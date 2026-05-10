@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw } from 'lucide-react';
 
 export default function AdminDashboard() {
   const [leads, setLeads] = useState<any[]>([]);
@@ -41,6 +42,14 @@ export default function AdminDashboard() {
 
     return () => clearTimeout(handler);
   }, [searchTerm, page, pageSize]);
+
+  // Auto-refresh every 60 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (!loading) fetchLeads();
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [loading, page, pageSize, searchTerm]);
 
   const fetchLeads = async () => {
     setLoading(true);
@@ -113,76 +122,101 @@ export default function AdminDashboard() {
       <main className="p-6 max-w-7xl mx-auto">
         <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
           <div className="relative w-full md:w-96 group">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#666] group-focus-within:text-[#c5a059] transition-colors" size={16} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#444] group-focus-within:text-[#c5a059] transition-colors" size={16} />
             <input 
               type="text" 
-              placeholder="Search current page..." 
+              placeholder="Search page..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-[#111] border border-[#222] pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-[#c5a059] transition-colors text-white"
+              className="w-full bg-[#111] border border-[#222] pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-[#c5a059] transition-colors text-white placeholder-[#333] italic font-light"
             />
           </div>
           
           <div className="flex items-center gap-4 text-sm w-full md:w-auto justify-between md:justify-end">
-            <label className="text-[#888]">Rows per page:</label>
+            <button 
+              onClick={() => fetchLeads()}
+              className="text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2"
+            >
+              <div className={loading ? "animate-spin" : ""}>
+                <RefreshCw size={14} />
+              </div>
+              Refresh
+            </button>
+            <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em] ml-4">Rows per page</label>
             <div className="relative group">
               <select 
                 value={pageSize} 
                 onChange={(e) => setPageSize(Number(e.target.value))}
-                className="appearance-none bg-[#111] border border-[#222] px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] transition-colors cursor-pointer rounded-sm"
+                className="appearance-none bg-[#111] border border-[#222] px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
               >
                 <option value={10}>10</option>
                 <option value={20}>20</option>
                 <option value={50}>50</option>
               </select>
-              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#666] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
+              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
             </div>
           </div>
         </div>
 
-        <div className="border border-[#222] bg-[#000] overflow-x-auto">
+        <motion.div 
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="border border-[#111] bg-[#000] overflow-x-auto shadow-2xl"
+        >
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#222] bg-[#0a0a0a]">
-                <th className="p-4 text-[10px] uppercase tracking-widest text-[#666] font-medium">Date</th>
-                <th className="p-4 text-[10px] uppercase tracking-widest text-[#666] font-medium">Name</th>
-                <th className="p-4 text-[10px] uppercase tracking-widest text-[#666] font-medium">Business</th>
-                <th className="p-4 text-[10px] uppercase tracking-widest text-[#666] font-medium">Email</th>
-                <th className="p-4 text-[10px] uppercase tracking-widest text-[#666] font-medium text-right">Action</th>
+              <tr className="border-b border-[#111] bg-[#050505]">
+                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Date</th>
+                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Client Name</th>
+                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Business</th>
+                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Email</th>
+                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold text-right">Inquiry</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-[#666]">Loading leads...</td>
+                  <td colSpan={5} className="p-20 text-center">
+                    <div className="flex flex-col items-center gap-4">
+                      <div className="w-10 h-10 border-2 border-[#111] border-t-[#c5a059] rounded-full animate-spin"></div>
+                      <span className="text-[#444] text-[10px] uppercase tracking-widest animate-pulse">Retrieving Leads</span>
+                    </div>
+                  </td>
                 </tr>
               ) : filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-[#666]">No leads found.</td>
+                  <td colSpan={5} className="p-20 text-center text-[#444] italic font-light">No leads were found matching your query.</td>
                 </tr>
               ) : (
-                filteredLeads.map(lead => (
-                  <tr key={lead.id} className="border-b border-[#111] hover:bg-[#111] transition-colors">
-                    <td className="p-4 text-sm text-[#888]">
-                      {lead.createdAt ? format(new Date(lead.createdAt), 'MMM d, yyyy') : 'N/A'}
+                filteredLeads.map((lead, index) => (
+                  <motion.tr 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: index * 0.05 }}
+                    key={lead.id} 
+                    className="border-b border-[#0a0a0a] hover:bg-[#080808] transition-all group"
+                  >
+                    <td className="p-4 text-xs font-mono text-[#555]">
+                      {lead.createdAt ? format(new Date(lead.createdAt), 'dd.MM.yyyy') : '--'}
                     </td>
-                    <td className="p-4 text-sm font-medium text-white">{lead.fullName}</td>
-                    <td className="p-4 text-sm text-[#888]">{lead.businessName || '-'}</td>
-                    <td className="p-4 text-sm text-[#888]">{lead.email}</td>
+                    <td className="p-4 text-sm font-medium text-[#e0e0e0] group-hover:text-[#c5a059] transition-colors">{lead.fullName}</td>
+                    <td className="p-4 text-sm text-[#888] italic font-light">{lead.businessName || '-'}</td>
+                    <td className="p-4 text-sm text-[#666] font-light">{lead.email}</td>
                     <td className="p-4 text-right">
                       <button 
                         onClick={() => setSelectedLead(lead)}
-                        className="text-[#c5a059] hover:text-white transition-colors p-2"
+                        className="text-[#333] hover:text-[#c5a059] transition-all p-2 transform hover:scale-110"
                       >
                         <Maximize2 size={16} />
                       </button>
                     </td>
-                  </tr>
+                  </motion.tr>
                 ))
               )}
             </tbody>
           </table>
-        </div>
+        </motion.div>
 
         {/* Pagination Controls */}
         <div className="flex items-center justify-between mt-6">
@@ -207,83 +241,146 @@ export default function AdminDashboard() {
       </main>
 
       {/* Lead Detail Modal */}
-      {selectedLead && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-8 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[#050505] border border-[#222] w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl">
-            <div className="p-6 border-b border-[#222] flex justify-between items-center bg-[#0a0a0a]">
-              <div>
-                <h2 className="text-xl font-serif text-white">{selectedLead.fullName}</h2>
-                <p className="text-xs text-[#888]">{selectedLead.email}</p>
-              </div>
-              <button 
-                onClick={() => setSelectedLead(null)}
-                className="p-2 text-[#666] hover:text-white transition-colors"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            
-            <div className="p-6 overflow-y-auto w-full grid md:grid-cols-2 gap-8 text-sm">
-              <div className="space-y-6">
+      <AnimatePresence>
+        {selectedLead && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-8">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedLead(null)}
+              className="absolute inset-0 bg-black/90 backdrop-blur-md"
+            />
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-[#050505] border border-[#111] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_40px_80px_rgba(0,0,0,1)] rounded-sm overflow-hidden"
+            >
+              <div className="p-8 border-b border-[#111] flex justify-between items-start bg-[#000]">
                 <div>
-                  <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Business Details</h3>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Company:</strong> <span className="font-bold text-white">{selectedLead.businessName || 'N/A'}</span></p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Phone:</strong> <span className="font-bold text-white">{selectedLead.countryCode ? selectedLead.countryCode + ' ' : ''}{selectedLead.phoneNumber || 'N/A'}</span></p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Contact via:</strong> <span className="font-bold text-white">{selectedLead.preferredContactMethod || 'N/A'}</span></p>
+                  <h2 className="text-3xl font-serif text-white tracking-tight leading-none mb-2">{selectedLead.fullName}</h2>
+                  <p className="text-[#c5a059] text-[10px] uppercase tracking-[0.3em] font-medium">{selectedLead.businessName || 'Independent Client'}</p>
                 </div>
-                <div>
-                  <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Business Overview</h3>
-                  <p className="text-[#888] mb-4"><strong className="text-[#e0e0e0]">What they do:</strong> <br/><span className="font-bold text-white">{selectedLead.whatDoesBusinessDo || 'N/A'}</span></p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Unique value:</strong> <br/><span className="font-bold text-white">{selectedLead.uniqueAboutBusiness || 'N/A'}</span></p>
-                </div>
-                <div>
-                  <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Features & Scope</h3>
-                  <div className="flex flex-wrap gap-2 mb-2">
-                    {selectedLead.projectFeatures?.map((f: string) => (
-                      <span key={f} className="px-2 py-1 bg-[#111] border border-[#222] text-xs text-[#a0a0a0]">{f}</span>
-                    ))}
-                  </div>
-                </div>
+                <button 
+                  onClick={() => setSelectedLead(null)}
+                  className="p-3 text-[#444] hover:text-white transition-all bg-[#080808] border border-[#111] hover:border-[#333]"
+                >
+                  <X size={20} />
+                </button>
               </div>
               
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Design & Technicals</h3>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Has Logo:</strong> <span className="font-bold text-white">{selectedLead.hasLogo || 'N/A'}</span></p>
-                  {selectedLead.logoFile && (
-                    <div className="my-3">
-                       <strong className="text-[#e0e0e0] block mb-2 text-sm">Logo Uploaded:</strong>
-                       {selectedLead.logoFile.startsWith('data:image/') ? (
-                         <img src={selectedLead.logoFile} alt="Uploaded logo" className="max-h-32 rounded border border-[#222]" />
-                       ) : (
-                         <a href={selectedLead.logoFile} download={selectedLead.logoFileName || 'logo'} className="text-[#c5a059] underline text-sm">{selectedLead.logoFileName || 'Download Logo'}</a>
-                       )}
-                    </div>
-                  )}
-                  <p className="text-[#888] mb-2"><strong className="text-[#e0e0e0]">Content Needs:</strong> <span className="font-bold text-white">{selectedLead.contentNeeds || 'N/A'}</span></p>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedLead.stylePreferences?.map((s: string) => (
-                      <span key={s} className="px-2 py-1 bg-[#111] border border-[#c5a059]/30 text-xs text-[#e0e0e0]">{s}</span>
-                    ))}
+              <div className="p-8 overflow-y-auto w-full custom-scrollbar">
+                <div className="grid md:grid-cols-3 gap-12">
+                  <div className="md:col-span-1 space-y-10">
+                    <section>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Communication</h3>
+                      <div className="space-y-4">
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Email Address</p>
+                          <p className="text-sm text-[#e0e0e0] font-mono">{selectedLead.email}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Phone Number</p>
+                          <p className="text-sm text-[#e0e0e0]">{selectedLead.countryCode} {selectedLead.phoneNumber}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Preferred Method</p>
+                          <p className="text-sm text-[#c5a059] font-medium uppercase tracking-wider">{selectedLead.preferredContactMethod}</p>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Project Terms</h3>
+                      <div className="space-y-4">
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Budget Range</p>
+                          <p className="text-sm text-white font-serif">{selectedLead.budget}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Launch Date</p>
+                          <p className="text-sm text-white">{selectedLead.launchDate}</p>
+                        </div>
+                        <div className={`p-4 ${selectedLead.agreeDeposit ? 'bg-[#c5a059]/5 border border-[#c5a059]/20' : 'bg-red-500/5 border border-red-500/20'}`}>
+                          <p className={`text-[10px] uppercase tracking-widest font-bold ${selectedLead.agreeDeposit ? 'text-[#c5a059]' : 'text-red-500'}`}>
+                            {selectedLead.agreeDeposit ? "Deposit Agreed ✓" : "Deposit Not Agreed ✗"}
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+
+                  <div className="md:col-span-2 space-y-10">
+                    <section>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Business Overview</h3>
+                      <div className="space-y-6">
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-medium italic">What they do</p>
+                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-light">{selectedLead.whatDoesBusinessDo}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-medium italic">Target Audience</p>
+                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-light">{selectedLead.targetAudience}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-medium italic">Unique Value Proposition</p>
+                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-light">{selectedLead.uniqueAboutBusiness}</p>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section>
+                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-bold border-b border-[#111] pb-2">Requirements & Assets</h3>
+                      <div className="grid grid-cols-2 gap-8">
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-3">Project Features</p>
+                          <div className="flex flex-wrap gap-2">
+                            {selectedLead.projectFeatures?.map((f: string) => (
+                              <span key={f} className="px-2 py-1 bg-[#111] border border-[#222] text-[9px] uppercase tracking-widest text-[#888]">{f}</span>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-3">Style Preferences</p>
+                          <div className="flex flex-wrap gap-2">
+                            {selectedLead.stylePreferences?.map((s: string) => (
+                              <span key={s} className="px-2 py-1 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[9px] uppercase tracking-widest text-[#c5a059]">{s}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {selectedLead.logoFile && (
+                        <div className="mt-8 pt-8 border-t border-[#111]">
+                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-4">Branding Asset</p>
+                          <div className="flex items-center gap-6">
+                            {selectedLead.logoFile.startsWith('data:image/') ? (
+                              <div className="p-4 bg-[#111] border border-[#222] inline-block">
+                                <img src={selectedLead.logoFile} alt="Logo asset" className="max-h-32 opacity-80 hover:opacity-100 transition-opacity" />
+                              </div>
+                            ) : (
+                              <div className="p-6 bg-[#111] border border-[#222] text-center w-full">
+                                <a 
+                                  href={selectedLead.logoFile} 
+                                  download={selectedLead.logoFileName || 'asset'} 
+                                  className="text-[#c5a059] text-[10px] uppercase tracking-[0.2em] hover:text-white transition-colors"
+                                >
+                                  Download Project Asset: {selectedLead.logoFileName || 'Click here'}
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </section>
                   </div>
                 </div>
-                <div>
-                  <h3 className="text-[10px] uppercase tracking-widest text-[#c5a059] mb-2 font-medium">Budget & Timeline</h3>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Budget:</strong> <span className="font-bold text-white">{selectedLead.budget || 'N/A'}</span></p>
-                  <p className="text-[#888] mb-1"><strong className="text-[#e0e0e0]">Launch Date:</strong> <span className="font-bold text-white">{selectedLead.launchDate || 'N/A'}</span></p>
-                  <p className="text-[#888]"><strong className="text-[#e0e0e0]">Readiness:</strong> <span className="font-bold text-white">{selectedLead.projectReadiness || 'N/A'}</span></p>
-                </div>
-                
-                <div className="p-4 bg-[#c5a059]/5 border border-[#c5a059]/20">
-                  <p className="text-[#c5a059] text-xs italic">
-                    {selectedLead.agreeDeposit ? "✓ Client agreed to upfront deposit" : "Client did not agree to deposit"}
-                  </p>
-                </div>
               </div>
-            </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -14,7 +14,7 @@ export const InputField: React.FC<InputFieldProps> = ({ label, errorMessage, ...
     <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
     <input
       {...props}
-      className={`${inputClasses} ${errorMessage ? "border-red-500" : ""}`}
+      className={`${inputClasses} hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}
     />
     {errorMessage && (
       <motion.p 
