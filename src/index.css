@@ -39,4 +39,45 @@
     scrollbar-width: thin;
     scrollbar-color: #333 transparent;
   }
+
+  @media print {
+    body {
+      background: white !important;
+      color: black !important;
+    }
+    .no-print {
+      display: none !important;
+    }
+    .print-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: auto;
+      max-height: none !important;
+      overflow: visible !important;
+      border: none !important;
+      box-shadow: none !important;
+      background: white !important;
+      color: black !important;
+    }
+    .print-container h1, .print-container h2, .print-container h3, .print-container p, .print-container span {
+      color: black !important;
+    }
+    .print-container .bg-[#000], .print-container .bg-[#050505], .print-container .bg-[#080808], .print-container .bg-[#111] {
+      background: white !important;
+    }
+    .print-container .border-[#111], .print-container .border-[#222], .print-container .border-[#333] {
+      border-color: #eee !important;
+    }
+    main, header, .fixed {
+      display: none !important;
+    }
+    .fixed.inset-0.z-50 {
+      display: block !important;
+      position: static !important;
+      padding: 0 !important;
+      background: white !important;
+    }
+  }
 }

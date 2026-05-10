@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../lib/firebase';
-import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { InputField } from '../components/FormFields';
 
@@ -12,7 +12,7 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const verifyAdminAndNavigate = async (user: any) => {
+  const verifyAdminAndNavigate = async (user: User) => {
     // Check if user is in authorized admins collection
     const adminRef = doc(db, 'admins', user.email || '');
     const adminSnap = await getDoc(adminRef);

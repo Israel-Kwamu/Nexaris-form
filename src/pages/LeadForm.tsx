@@ -79,8 +79,52 @@ export default function LeadForm() {
     }
   }, [formData, step, submitted]);
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const validateStep = (currentStep: number) => {
+    switch (currentStep) {
+      case 1:
+        return formData.fullName.trim() !== '' && 
+               /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email) && 
+               formData.phoneNumber.trim() !== '' &&
+               formData.preferredContactMethod !== '';
+      case 2:
+        return formData.whatDoesBusinessDo.trim() !== '' && 
+               formData.describeProducts.trim() !== '';
+      case 3:
+        return formData.projectPurpose.length > 0;
+      case 4:
+        return formData.hasLogo !== '' && 
+               formData.contentNeeds !== '' && 
+               (formData.hasLogo === 'No, I need one' || formData.logoFile !== '');
+      case 5:
+        return formData.budget !== '' && 
+               formData.projectReadiness !== '' && 
+               formData.launchDate !== '' && 
+               formData.agreeDeposit === true;
+      default:
+        return true;
+    }
+  };
+
   const handleNext = () => {
-    setStep((prev) => Math.min(prev + 1, 5));
+    if (validateStep(step)) {
+      setStep((prev) => Math.min(prev + 1, 5));
+      setSubmitError(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setTouched(prev => {
+        const newTouched = { ...prev };
+        // Mark all fields in current step as touched to trigger error messages
+        if (step === 1) ['fullName', 'email', 'phoneNumber', 'preferredContactMethod'].forEach(f => newTouched[f] = true);
+        if (step === 2) ['whatDoesBusinessDo', 'describeProducts'].forEach(f => newTouched[f] = true);
+        if (step === 3) newTouched['projectPurpose'] = true;
+        if (step === 4) ['hasLogo', 'logoFile', 'contentNeeds'].forEach(f => newTouched[f] = true);
+        if (step === 5) ['budget', 'projectReadiness', 'launchDate', 'agreeDeposit'].forEach(f => newTouched[f] = true);
+        return newTouched;
+      });
+      setSubmitError("Please fill in all required fields correctly before moving to the next step.");
+    }
   }
   const handleBack = () => {
     setStep((prev) => Math.max(prev - 1, 1));
@@ -103,7 +147,17 @@ export default function LeadForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Final validation check
+    if (!validateStep(step)) {
+      setTouched(prev => ({ ...prev, budget: true, projectReadiness: true, launchDate: true, agreeDeposit: true }));
+      setSubmitError("Please complete all required fields and agree to the terms below.");
+      return;
+    }
+
     setIsSubmitting(true);
+    setSubmitError(null);
+    
     console.log("Submitting formData to Firebase:", formData);
     const path = 'leads';
     try {
@@ -118,13 +172,14 @@ export default function LeadForm() {
       localStorage.removeItem('leadFormStep');
       setSubmitted(true);
     } catch (error: any) {
-      handleFirestoreError(error, OperationType.CREATE, path);
+      console.error('Submission error:', error);
+      setSubmitError(error.message || "An unexpected error occurred. Please try again.");
+      // We don't call handleFirestoreError here to avoid breaking the UI flow, 
+      // but we log it for the developer.
     } finally {
       setIsSubmitting(false);
     }
   }
-
-  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (submitted) {
@@ -225,6 +280,15 @@ export default function LeadForm() {
           </div>
 
           <form onSubmit={handleSubmit}>
+            {submitError && (
+              <motion.div 
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                className="mb-8 p-4 bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] uppercase tracking-widest font-black text-center"
+              >
+                {submitError}
+              </motion.div>
+            )}
             <AnimatePresence mode="wait">
               <motion.div
                 key={step}

@@ -345,11 +345,14 @@ export const FileUploadField: React.FC<{
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragActive, setIsDragActive] = useState(false);
 
+  const [fileError, setFileError] = useState<string | null>(null);
+
   const handleFileChange = (file: File) => {
     if (!file) return;
+    setFileError(null);
 
-    if (file.size > 10 * 1024 * 1024) {
-      alert("Please upload a file smaller than 10MB.");
+    if (file.size > 5 * 1024 * 1024) {
+      setFileError("File too large. Please upload a file smaller than 5MB.");
       return;
     }
 
@@ -433,13 +436,13 @@ export const FileUploadField: React.FC<{
            </div>
         )}
       </div>
-      {errorMessage && (
+      {(errorMessage || fileError) && (
         <motion.p 
           initial={{ opacity: 0, y: -5 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-red-500 text-[10px] mt-2 font-light tracking-wide"
         >
-          {errorMessage}
+          {errorMessage || fileError}
         </motion.p>
       )}
     </div>

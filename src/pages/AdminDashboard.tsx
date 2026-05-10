@@ -1,10 +1,11 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw, BarChart3, Clock, CheckCircle, XCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw, BarChart3, Clock, CheckCircle, XCircle, Mail, Printer } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { Skeleton } from '../components/Skeleton';
 import { 
   collection, 
   query, 
@@ -56,8 +57,16 @@ export default function AdminDashboard() {
   const [totalLeads, setTotalLeads] = useState(0);
   const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [firstVisible, setFirstVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const printRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (selectedLead && (!selectedLead.status || selectedLead.status === 'new')) {
+      // Auto-mark as pending when viewing a new lead
+      updateLeadStatus(selectedLead.id, 'pending');
+    }
+  }, [selectedLead?.id]); // Only trigger on ID change
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -111,13 +120,6 @@ export default function AdminDashboard() {
     try {
       let constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
 
-      if (searchTerm) {
-        // Very basic search: prefix match (won't work well with desc order usually, but let's try)
-        // Actually Firestore doesn't allow inequality on one field and order by another easily without index
-        // For simplicity, we'll just fetch all and filter in memory if searching, 
-        // OR just fetch the latest for now. 
-      }
-
       // Total count for pagination
       const totalCol = collection(db, path);
       const totalCount = await getCountFromServer(totalCol);
@@ -148,11 +150,10 @@ export default function AdminDashboard() {
       fetchStats();
     } catch (err) {
       console.error(err);
-      // Don't throw to prevent loop, just log
     } finally {
       setLoading(false);
     }
-  }, [pageSize, lastVisible, searchTerm]); // SearchTerm added back
+  }, [pageSize]); // Removed lastVisible and searchTerm from deps to prevent loops
 
   useEffect(() => {
     fetchLeads();
@@ -196,6 +197,17 @@ export default function AdminDashboard() {
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleReplyEmail = () => {
+    if (!selectedLead) return;
+    const subject = encodeURIComponent(`Project Inquiry Follow-up - ${selectedLead.businessName || selectedLead.fullName}`);
+    const body = encodeURIComponent(`Hello ${selectedLead.fullName},\n\nThank you for reaching out to us regarding your project inquiry. We've reviewed your brief and would love to discuss further...\n\nBest regards,\nAdmin Team`);
+    window.location.href = `mailto:${selectedLead.email}?subject=${subject}&body=${body}`;
   };
 
   const getStatusColor = (status: string) => {
@@ -243,7 +255,7 @@ export default function AdminDashboard() {
               <BarChart3 className="text-[#666]" size={16} />
               <span className="text-[10px] uppercase tracking-widest text-[#444] font-black">Total</span>
             </div>
-            <p className="text-3xl font-serif font-bold text-white">{stats.total}</p>
+            {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.total}</p>}
             <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">All Inquiries</p>
           </motion.div>
 
@@ -257,7 +269,7 @@ export default function AdminDashboard() {
               <RefreshCw className="text-[#c5a059]" size={16} />
               <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-black">New</span>
             </div>
-            <p className="text-3xl font-serif font-bold text-white">{stats.new}</p>
+            {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.new}</p>}
             <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Awaiting Review</p>
           </motion.div>
 
@@ -271,7 +283,7 @@ export default function AdminDashboard() {
               <Clock className="text-yellow-500" size={16} />
               <span className="text-[10px] uppercase tracking-widest text-yellow-500 font-black">Pending</span>
             </div>
-            <p className="text-3xl font-serif font-bold text-white">{stats.pending}</p>
+            {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.pending}</p>}
             <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Work In Progress</p>
           </motion.div>
 
@@ -285,7 +297,7 @@ export default function AdminDashboard() {
               <CheckCircle className="text-green-500" size={16} />
               <span className="text-[10px] uppercase tracking-widest text-green-500 font-black">Done</span>
             </div>
-            <p className="text-3xl font-serif font-bold text-white">{stats.completed}</p>
+            {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.completed}</p>}
             <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Success Stories</p>
           </motion.div>
 
@@ -299,7 +311,7 @@ export default function AdminDashboard() {
               <XCircle className="text-red-500" size={16} />
               <span className="text-[10px] uppercase tracking-widest text-red-500 font-black">Declined</span>
             </div>
-            <p className="text-3xl font-serif font-bold text-white">{stats.rejected}</p>
+            {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-3xl font-serif font-bold text-white">{stats.rejected}</p>}
             <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold">Rejected Inquiry</p>
           </motion.div>
         </div>
@@ -348,7 +360,7 @@ export default function AdminDashboard() {
           transition={{ duration: 0.5 }}
           className="border border-[#111] bg-[#000] overflow-x-auto shadow-2xl"
         >
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr className="border-b border-[#111] bg-[#050505]">
                 <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Date</th>
@@ -361,17 +373,19 @@ export default function AdminDashboard() {
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="p-20 text-center">
-                    <div className="flex flex-col items-center gap-4">
-                      <div className="w-10 h-10 border-2 border-[#111] border-t-[#c5a059] rounded-full animate-spin"></div>
-                      <span className="text-[#444] text-[10px] uppercase tracking-widest animate-pulse">Retrieving Leads</span>
-                    </div>
-                  </td>
-                </tr>
+                [...Array(pageSize)].map((_, i) => (
+                  <tr key={i} className="border-b border-[#0a0a0a]">
+                    <td className="p-4"><Skeleton className="h-4 w-20" /></td>
+                    <td className="p-4"><Skeleton className="h-4 w-32" /></td>
+                    <td className="p-4"><Skeleton className="h-4 w-24" /></td>
+                    <td className="p-4"><Skeleton className="h-4 w-40" /></td>
+                    <td className="p-4"><Skeleton className="h-5 w-16" /></td>
+                    <td className="p-4 text-right"><Skeleton className="h-5 w-5 ml-auto" /></td>
+                  </tr>
+                ))
               ) : filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-20 text-center text-[#444] italic font-light">No leads were found matching your query.</td>
+                  <td colSpan={6} className="p-20 text-center text-[#444] italic font-light">No leads were found matching your query.</td>
                 </tr>
               ) : (
                 filteredLeads.map((lead, index) => (
@@ -445,25 +459,42 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative bg-[#050505] border border-[#111] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_40px_80px_rgba(0,0,0,1)] rounded-sm overflow-hidden"
+              className="relative bg-[#050505] border border-[#111] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_40px_80px_rgba(0,0,0,1)] rounded-sm overflow-hidden print-container"
+              ref={printRef}
             >
               <div className="p-8 border-b border-[#111] flex justify-between items-start bg-[#000]">
                 <div>
                   <h2 className="text-3xl font-serif font-bold text-white tracking-tight leading-none mb-2">{selectedLead.fullName}</h2>
                   <p className="text-[#c5a059] text-[10px] uppercase tracking-[0.3em] font-black">{selectedLead.businessName || 'Independent Client'}</p>
                 </div>
-                <button 
-                  onClick={() => setSelectedLead(null)}
-                  className="p-3 text-[#444] hover:text-white transition-all bg-[#080808] border border-[#111] hover:border-[#333]"
-                >
-                  <X size={20} />
-                </button>
+                <div className="flex gap-2 no-print">
+                  <button 
+                    onClick={handlePrint}
+                    className="p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
+                    title="Print Inquiry"
+                  >
+                    <Printer size={18} />
+                  </button>
+                  <button 
+                    onClick={handleReplyEmail}
+                    className="p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
+                    title="Reply via Email"
+                  >
+                    <Mail size={18} />
+                  </button>
+                  <button 
+                    onClick={() => setSelectedLead(null)}
+                    className="p-3 text-[#444] hover:text-white transition-all bg-[#080808] border border-[#111] hover:border-[#333]"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
               </div>
               
               <div className="p-8 overflow-y-auto w-full custom-scrollbar">
                 <div className="grid md:grid-cols-3 gap-12">
                   <div className="md:col-span-1 space-y-10">
-                    <section>
+                    <section className="no-print">
                       <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Status</h3>
                       <div className="flex flex-col gap-3">
                          <div className={`p-4 border text-center transition-all ${getStatusColor(selectedLead.status || 'new')}`}>

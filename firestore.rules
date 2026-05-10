@@ -31,9 +31,9 @@ service cloud.firestore {
 
     function isValidLead(data) {
       return data.keys().hasAll(['fullName', 'email', 'createdAt']) &&
-             data.fullName is string && data.fullName.size() <= 100 &&
-             data.email is string && data.email.size() <= 100 &&
-             data.createdAt is string &&
+             data.fullName is string && data.fullName.size() <= 150 &&
+             data.email is string && data.email.size() <= 150 &&
+             data.createdAt is timestamp &&
              (!('status' in data) || data.status in ['new', 'pending', 'completed', 'rejected']);
     }
 
