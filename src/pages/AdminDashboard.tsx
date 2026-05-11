@@ -801,7 +801,7 @@ export default function AdminDashboard() {
         <header className="flex flex-col md:flex-row items-center justify-between mb-12 gap-8">
           <div className="text-center md:text-left">
             <div className="flex items-center gap-4 mb-2 justify-center md:justify-start">
-               <h1 className={`text-4xl md:text-5xl font-serif font-black tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Intelligence.</h1>
+               <h1 className={`text-4xl md:text-5xl font-serif font-black tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Nexaris HQ.</h1>
                <div className="px-2 py-0.5 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[#c5a059] text-[8px] uppercase tracking-widest font-black self-start mt-1">Admin HQ</div>
             </div>
             <p className={`text-[9px] uppercase tracking-[0.4em] font-black italic ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Operating as {auth.currentUser?.email || 'Authorized User'}</p>

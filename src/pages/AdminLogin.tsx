@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../lib/firebase';
-import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, User } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, User, sendEmailVerification } from 'firebase/auth';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';                
 import { InputField } from '../components/FormFields';
 import { Sun, Moon } from 'lucide-react';
 import { Logo } from '../components/Logo';
@@ -29,6 +29,18 @@ export default function AdminLogin() {
     const adminSnap = await getDoc(adminRef);
 
     if (adminSnap.exists() || user.email === 'kwamuisrael@gmail.com') {
+      if (!user.emailVerified) {
+        try {
+          await sendEmailVerification(user);
+          await auth.signOut();
+          setError('Verification email sent! Please verify your email before accessing the dashboard.');
+        } catch (e) {
+          console.error("Failed to send verification email", e);
+          setError('Failed to send verification email. Please try again or contact support.');
+          await auth.signOut();
+        }
+        return;
+      }
       // Bootstrap admin if it's the owner and doesn't exist
       if (!adminSnap.exists() && user.email === 'kwamuisrael@gmail.com') {
         try {
