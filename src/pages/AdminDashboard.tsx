@@ -1130,7 +1130,7 @@ export default function AdminDashboard() {
                     animate={{ opacity: 1 }}
                     transition={{ delay: index * 0.05 }}
                     key={lead.id} 
-                    className={`border-b border-[#0a0a0a] hover:bg-[#080808] transition-all group ${selectedIds.has(lead.id) ? 'bg-[#c5a059]/5 border-l-2 border-l-[#c5a059]' : ''}`}
+                    className={`border-b transition-all group ${theme === 'dark' ? 'border-[#111] hover:bg-[#080808]' : 'border-[#eee] hover:bg-black/[0.02]'} ${selectedIds.has(lead.id) ? 'bg-[#c5a059]/5 border-l-2 border-l-[#c5a059]' : ''}`}
                   >
                     <td className="p-4">
                       <div 
@@ -1140,7 +1140,7 @@ export default function AdminDashboard() {
                         {selectedIds.has(lead.id) && <CheckIcon size={10} className="text-black" />}
                       </div>
                     </td>
-                    <td className="p-4 text-xs font-mono text-[#555]">
+                    <td className={`p-4 text-xs font-mono ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>
                       {lead.createdAt ? format(new Date(lead.createdAt), 'dd.MM.yyyy') : '--'}
                     </td>
                     <td className="p-4">
@@ -1154,20 +1154,20 @@ export default function AdminDashboard() {
                         >
                           <Star size={16} fill={lead.isStarred ? "currentColor" : "none"} />
                         </button>
-                        <span className="text-sm font-medium text-[#e0e0e0] group-hover:text-[#c5a059] transition-colors">{lead.fullName}</span>
+                        <span className={`text-sm font-medium transition-colors ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#333]'} group-hover:text-[#c5a059]`}>{lead.fullName}</span>
                       </div>
                       {lead.tags && lead.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1 ml-7">
                           {lead.tags.map((tag: string) => (
-                            <span key={tag} className="text-[7px] uppercase tracking-tighter px-1 border border-[#111] text-[#444]">
+                            <span key={tag} className={`text-[7px] uppercase tracking-tighter px-1 border ${theme === 'dark' ? 'border-[#111] text-[#444]' : 'border-[#eee] text-[#999]'}`}>
                               {tag}
                             </span>
                           ))}
                         </div>
                       )}
                     </td>
-                    <td className="p-4 text-sm text-[#888] italic font-light">{lead.businessName || '-'}</td>
-                    <td className="p-4 text-sm text-[#666] font-light">
+                    <td className={`p-4 text-sm italic font-light ${theme === 'dark' ? 'text-[#888]' : 'text-[#666]'}`}>{lead.businessName || '-'}</td>
+                    <td className={`p-4 text-sm font-light ${theme === 'dark' ? 'text-[#666]' : 'text-[#888]'}`}>
                       <div className="flex items-center gap-2 group/email">
                         <span className="truncate max-w-[150px]">{lead.email}</span>
                         <button 
