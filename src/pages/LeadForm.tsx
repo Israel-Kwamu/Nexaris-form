@@ -282,10 +282,10 @@ export default function LeadForm() {
       </div>
 
       {/* Left Sidebar */}
-      <div className={`w-full md:w-5/12 lg:w-4/12 p-10 md:p-12 lg:p-16 flex flex-col justify-center md:items-start md:justify-between border-b md:border-b-0 md:border-r transition-colors duration-500 md:h-screen md:sticky md:top-0 ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-[#fcfcfa] border-[#eee]'}`}>
-        <div className="mb-8 md:mb-0 w-full">
-          <div className="flex justify-between items-start mb-12">
-            <Logo theme={theme} />
+      <div className={`w-full md:w-5/12 lg:w-4/12 p-8 md:p-12 lg:p-16 flex flex-col justify-center md:items-start md:justify-between border-b md:border-b-0 md:border-r transition-colors duration-500 md:h-screen md:sticky md:top-0 ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-[#fcfcfa] border-[#eee]'}`}>
+        <div className="mb-4 md:mb-0 w-full">
+          <div className="flex justify-between items-start mb-6 md:mb-12">
+            <Logo theme={theme} className="scale-90 md:scale-100 origin-left" />
             <button 
               onClick={toggleTheme}
               className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'border-[#eee] text-[#999] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}
@@ -294,10 +294,10 @@ export default function LeadForm() {
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             </button>
           </div>
-          <p className={`text-sm font-medium leading-relaxed max-w-xs ${theme === 'dark' ? 'text-[#888]' : 'text-[#666]'}`}>We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
-          <div className="mt-6 flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-            <span className={`text-[9px] uppercase tracking-widest font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Your progress is automatically saved</span>
+          <p className={`text-xs md:text-sm font-medium leading-relaxed max-w-xs ${theme === 'dark' ? 'text-[#888]' : 'text-[#666]'}`}>Partnering with visionary brands to create digital experiences that define the future.</p>
+          <div className="mt-4 md:mt-6 flex items-center gap-2">
+            <div className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-green-500 animate-pulse"></div>
+            <span className={`text-[8px] md:text-[9px] uppercase tracking-widest font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Progress automatically synchronized</span>
           </div>
         </div>
         

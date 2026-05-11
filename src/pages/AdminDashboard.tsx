@@ -431,14 +431,12 @@ export default function AdminDashboard() {
     }
     
     try {
-      console.log(`[Nexaris Admin] Executing deleteDoc for ${id}`);
       await deleteDoc(doc(db, 'leads', id));
       
       // Update local state immediately
       setLeads(prev => prev.filter(l => l.id !== id));
       if (selectedLead?.id === id) setSelectedLead(null);
       fetchStats(); // Update stats
-      console.log("[Nexaris Admin] Lead deleted successfully");
     } catch (err: any) {
       console.error("[Nexaris Admin] Failed to delete lead", err);
       alert("Failed to delete: " + (err.message || "Insufficient permissions"));
@@ -486,16 +484,13 @@ export default function AdminDashboard() {
         actor: auth.currentUser?.email || 'Nexaris Labs Admin'
       };
       
-      console.log(`[Nexaris Admin] Updating document activities for ${leadId}`);
       await updateDoc(leadRef, {
         activities: [activity],
         updatedAt: serverTimestamp()
       });
 
-      console.log("[Nexaris Admin] Local state update for selectedLead and leads list");
       setSelectedLead(prev => (prev && prev.id === leadId) ? { ...prev, activities: [activity] } : prev);
       setLeads(prev => prev.map(l => l.id === leadId ? { ...l, activities: [activity], updatedAt: new Date().toISOString() } : l));
-      console.log("[Nexaris Admin] History cleared and audit record created");
     } catch (err: any) {
       console.error("[Nexaris Admin] Failed to clear activities", err);
       alert("Failed to clear history: " + (err.message || "Insufficient permissions"));
@@ -699,48 +694,76 @@ export default function AdminDashboard() {
     <div className={`min-h-screen transition-colors duration-500 font-sans ${theme === 'dark' ? 'bg-[#050505] text-[#e0e0e0]' : 'bg-[#fcfcfa] text-[#1a1a1a]'}`}>
       <header className={`border-b transition-colors duration-500 py-4 px-6 md:p-6 sticky top-0 z-40 backdrop-blur-md ${theme === 'dark' ? 'border-[#111] bg-black/80' : 'border-[#e0e0e0] bg-white/80 whitespace-nowrap'}`}>
         <div className="max-w-7xl mx-auto flex justify-between items-center w-full">
-          <div>
-            <Logo theme={theme} />
+          <div className="flex items-center gap-3">
+            <Logo theme={theme} className="scale-75 md:scale-100 origin-left" />
+            <div className="h-6 w-[1px] bg-[#222] hidden xs:block mx-1"></div>
+            <div className={`hidden md:flex flex-col ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>
+              <span className="text-[8px] font-black uppercase tracking-widest leading-none">Security</span>
+              <span className="text-[8px] font-black uppercase tracking-widest leading-none mt-1">Status: Active</span>
+            </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <button 
               onClick={toggleTheme}
-              className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'border-[#eee] text-[#999] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+              className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059]' : 'border-[#eee] text-[#999] hover:text-[#c5a059]'}`}
             >
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             </button>
             <button 
               onClick={handleLogout} 
-              className={`flex items-center gap-2 text-[8px] md:text-[10px] uppercase tracking-widest transition-all border px-3 py-1.5 md:px-4 md:py-2 ${theme === 'dark' ? 'text-[#666] border-[#222] hover:text-[#c5a059] hover:border-[#c5a059]/50' : 'text-[#999] border-[#eee] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}
+              className={`flex items-center gap-2 text-[9px] md:text-[10px] uppercase tracking-widest font-black transition-all border px-3 py-1.5 md:px-5 md:py-2 ${theme === 'dark' ? 'text-red-900/50 border-red-900/20 hover:text-red-500 hover:border-red-500/30' : 'text-red-400 border-red-100/50 hover:text-red-500 hover:border-red-500/30'}`}
             >
-              <LogOut size={12} /> <span className="hidden xs:inline">Logout</span>
+              <LogOut size={12} />
+              <span className="hidden xs:inline">Logout</span>
             </button>
           </div>
         </div>
       </header>
       
-      <main className="p-6 max-w-7xl mx-auto">
+      <main className="p-4 sm:p-6 lg:p-12 max-w-7xl mx-auto transition-all">
+        <header className="flex flex-col md:flex-row items-center justify-between mb-12 gap-8">
+          <div className="text-center md:text-left">
+            <div className="flex items-center gap-4 mb-2 justify-center md:justify-start">
+               <h1 className={`text-4xl md:text-5xl font-serif font-black tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Intelligence.</h1>
+               <div className="px-2 py-0.5 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[#c5a059] text-[8px] uppercase tracking-widest font-black self-start mt-1">Admin HQ</div>
+            </div>
+            <p className={`text-[9px] uppercase tracking-[0.4em] font-black italic ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Operating as {auth.currentUser?.email || 'Authorized User'}</p>
+          </div>
+          <div className="flex items-center gap-4 w-full md:w-auto">
+             <div className={`flex-1 md:flex-none border p-4 flex flex-col items-center md:items-end ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
+                <span className={`text-[8px] uppercase tracking-widest font-bold mb-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>System Clock</span>
+                <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{format(new Date(), 'HH:mm:ss')}</span>
+             </div>
+             <div className={`flex-1 md:flex-none border p-4 flex flex-col items-center md:items-end ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
+                <span className={`text-[8px] uppercase tracking-widest font-bold mb-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Region</span>
+                <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>EMEA-01</span>
+             </div>
+          </div>
+        </header>
+
         {error && (
           <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] uppercase tracking-widest font-black flex justify-between items-center">
             <span>{error}</span>
             <button onClick={() => fetchLeads()} className="underline hover:text-white">Retry</button>
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6 mb-10">
           <motion.div 
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            className={`lg:col-span-3 border transition-colors p-6 shadow-2xl min-h-[300px] flex flex-col ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+            className={`lg:col-span-4 border transition-all p-8 shadow-2xl min-h-[350px] flex flex-col relative overflow-hidden group ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
           >
-            <div className="flex justify-between items-center mb-6">
+            <div className="absolute right-0 bottom-0 opacity-5 pointer-events-none translate-x-1/4 translate-y-1/4 scale-150 grayscale group-hover:grayscale-0 transition-all duration-700">
+               <Logo theme={theme} className="w-64 h-64" />
+            </div>
+            <div className="flex justify-between items-center mb-10 relative z-10">
               <div>
                 <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#c5a059] font-black">Inquiry Volume</h3>
-                <p className={`text-[9px] uppercase tracking-widest mt-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Last 14 Days</p>
+                <p className={`text-[9px] uppercase tracking-widest mt-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Last 14 Days Analysis</p>
               </div>
-              <BarChart3 size={16} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
+              <BarChart3 size={18} className={theme === 'dark' ? "text-[#111]" : "text-[#f5f5f5]"} />
             </div>
-            <div className="flex-1 w-full h-full min-h-[200px]">
+            <div className="flex-1 w-full relative z-10">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData}>
                   <defs>
@@ -822,8 +845,8 @@ export default function AdminDashboard() {
                 <span className={`text-[10px] uppercase tracking-widest font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Total</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.total}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Overall Activity</p>
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.total}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Leads Captured</p>
               </div>
             </motion.div>
 
@@ -838,8 +861,8 @@ export default function AdminDashboard() {
                 <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-black">New</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.new}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>New Inquiries</p>
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.new}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Unread Items</p>
               </div>
             </motion.div>
 
@@ -847,15 +870,15 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className={`p-6 border shadow-xl border-l-yellow-500/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+              className={`p-6 border shadow-xl border-l-yellow-600/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
-                <Clock className="text-yellow-500/30" size={16} />
-                <span className="text-[10px] uppercase tracking-widest text-yellow-500 font-black">Pending</span>
+                <Clock className="text-yellow-600/30" size={16} />
+                <span className="text-[10px] uppercase tracking-widest text-yellow-600 font-black">Active</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.pending}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Active Deals</p>
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.pending}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>In Progress</p>
               </div>
             </motion.div>
 
@@ -863,15 +886,15 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
-              className={`p-6 border shadow-xl border-l-green-500/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+              className={`p-6 border shadow-xl border-l-green-600/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
-                <CheckCircle className="text-green-500/30" size={16} />
-                <span className="text-[10px] uppercase tracking-widest text-green-500 font-black">Solid</span>
+                <CheckCircle className="text-green-600/30" size={16} />
+                <span className="text-[10px] uppercase tracking-widest text-green-600 font-black">Closed</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.completed}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Success Stories</p>
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.completed}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Fulfilled</p>
               </div>
             </motion.div>
           </div>
@@ -1032,12 +1055,12 @@ export default function AdminDashboard() {
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-bold text-white">{lead.fullName}</p>
-                          <button onClick={() => toggleStar(lead)} className="text-[#333] hover:text-[#c5a059] transition-colors">
+                          <p className={`text-sm font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{lead.fullName}</p>
+                          <button onClick={() => toggleStar(lead)} className={`${theme === 'dark' ? 'text-[#333]' : 'text-[#bbb]'} hover:text-[#c5a059] transition-colors`}>
                             <Star size={14} fill={lead.isStarred ? "#c5a059" : "none"} className={lead.isStarred ? "text-[#c5a059]" : ""} />
                           </button>
                         </div>
-                        <p className="text-[10px] text-[#555] uppercase tracking-widest">{lead.businessName || 'Independent'}</p>
+                        <p className={`text-[10px] uppercase tracking-widest ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>{lead.businessName || 'Independent'}</p>
                       </div>
                     </div>
                     <span className={`px-2 py-0.5 border text-[8px] uppercase tracking-widest font-black ${getStatusColor(lead.status || 'new')}`}>
@@ -1045,17 +1068,17 @@ export default function AdminDashboard() {
                     </span>
                   </div>
                   
-                  <div className="flex items-center justify-between mt-4 pb-2 border-b border-[#111]/50">
-                    <p className="text-[10px] font-mono text-[#444]">{lead.createdAt ? format(new Date(lead.createdAt), 'dd MMM yyyy') : '--'}</p>
+                  <div className={`flex items-center justify-between mt-4 pb-2 border-b ${theme === 'dark' ? 'border-[#111]/50' : 'border-[#eee]'}`}>
+                    <p className={`text-[10px] font-mono ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>{lead.createdAt ? format(new Date(lead.createdAt), 'dd MMM yyyy') : '--'}</p>
                     <p className={`text-[10px] font-black uppercase tracking-widest ${getPriority(lead.budget).color}`}>
                       {getPriority(lead.budget).label}
                     </p>
                   </div>
 
                   <div className="flex justify-end gap-1 mt-3">
-                    <button onClick={(e) => { e.stopPropagation(); handleReplyEmail(lead); }} className="p-2 text-[#333] hover:text-[#c5a059]"><Mail size={16} /></button>
-                    <button onClick={(e) => { e.stopPropagation(); setSelectedLead(lead); }} className="p-2 text-[#333] hover:text-[#c5a059]"><Maximize2 size={16} /></button>
-                    <button onClick={(e) => { e.stopPropagation(); handleDeleteLead(lead.id); }} className="p-2 text-[#333] hover:text-red-500" title="Delete Inquiry"><Trash2 size={16} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); handleReplyEmail(lead); }} className={`p-2 transition-colors ${theme === 'dark' ? 'text-[#333] hover:text-[#c5a059]' : 'text-[#bbb] hover:text-[#c5a059]'}`}><Mail size={16} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); setSelectedLead(lead); }} className={`p-2 transition-colors ${theme === 'dark' ? 'text-[#333] hover:text-[#c5a059]' : 'text-[#bbb] hover:text-[#c5a059]'}`}><Maximize2 size={16} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); handleDeleteLead(lead.id); }} className={`p-2 transition-colors ${theme === 'dark' ? 'text-[#333] hover:text-red-500' : 'text-[#bbb] hover:text-red-500'}`} title="Delete Inquiry"><Trash2 size={16} /></button>
                   </div>
                 </div>
               ))
@@ -1066,22 +1089,22 @@ export default function AdminDashboard() {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
-              <tr className="border-b border-[#111] bg-[#050505]">
+              <tr className={`border-b ${theme === 'dark' ? 'border-[#111] bg-[#050505]' : 'border-[#eee] bg-[#fafafa]'}`}>
                 <th className="p-4 w-12">
                   <div 
                     onClick={toggleSelectAll}
-                    className={`w-4 h-4 border cursor-pointer flex items-center justify-center transition-colors ${selectedIds.size === filteredLeads.length && filteredLeads.length > 0 ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#222] hover:border-[#444]'}`}
+                    className={`w-4 h-4 border cursor-pointer flex items-center justify-center transition-colors ${selectedIds.size === filteredLeads.length && filteredLeads.length > 0 ? 'bg-[#c5a059] border-[#c5a059]' : theme === 'dark' ? 'border-[#222] hover:border-[#444]' : 'border-[#eee] hover:border-[#ccc]'}`}
                   >
                     {selectedIds.size === filteredLeads.length && filteredLeads.length > 0 && <CheckIcon size={10} className="text-black" />}
                   </div>
                 </th>
-                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Date</th>
-                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Client Name</th>
-                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Business</th>
-                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Email</th>
-                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Priority</th>
-                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold">Status</th>
-                <th className="p-4 text-[10px] uppercase tracking-[0.2em] text-[#444] font-bold text-right">Inquiry</th>
+                <th className={`p-4 text-[10px] uppercase tracking-[0.2em] font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Date</th>
+                <th className={`p-4 text-[10px] uppercase tracking-[0.2em] font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Client Name</th>
+                <th className={`p-4 text-[10px] uppercase tracking-[0.2em] font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Business</th>
+                <th className={`p-4 text-[10px] uppercase tracking-[0.2em] font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Email</th>
+                <th className={`p-4 text-[10px] uppercase tracking-[0.2em] font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Priority</th>
+                <th className={`p-4 text-[10px] uppercase tracking-[0.2em] font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Status</th>
+                <th className={`p-4 text-[10px] uppercase tracking-[0.2em] font-bold text-right ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Inquiry</th>
               </tr>
             </thead>
             <tbody>
