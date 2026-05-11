@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Sun, Moon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
+import { Logo } from '../components/Logo';
 import { db } from '../lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 
@@ -217,8 +218,11 @@ export default function LeadForm() {
                 animate={{ opacity: 1, scale: 1 }}
                 className={`p-12 text-center max-w-lg w-full border shadow-[0_30px_60px_rgba(0,0,0,0.5)] transition-colors ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
-                <div className="w-20 h-20 bg-[#c5a059]/10 rounded-full flex items-center justify-center mx-auto mb-8">
-                  <CheckCircle2 className="w-10 h-10 text-[#c5a059]" />
+                <div className="flex justify-center mb-8">
+                  <Logo theme={theme} showText={false} />
+                </div>
+                <div className="w-16 h-16 bg-[#c5a059]/10 rounded-full flex items-center justify-center mx-auto mb-6">
+                  <CheckCircle2 className="w-8 h-8 text-[#c5a059]" />
                 </div>
                 <h2 className={`text-4xl font-serif font-bold mb-4 tracking-tight ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Received.</h2>
                 <p className={`font-medium leading-relaxed mb-8 ${theme === 'dark' ? 'text-[#888]' : 'text-[#666]'}`}>Thank you for your interest. We'll review your project details and reach out via your preferred contact method shortly.</p>
@@ -280,8 +284,8 @@ export default function LeadForm() {
       {/* Left Sidebar */}
       <div className={`w-full md:w-5/12 lg:w-4/12 p-10 md:p-12 lg:p-16 flex flex-col justify-center md:items-start md:justify-between border-b md:border-b-0 md:border-r transition-colors duration-500 md:h-screen md:sticky md:top-0 ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-[#fcfcfa] border-[#eee]'}`}>
         <div className="mb-8 md:mb-0 w-full">
-          <div className="flex justify-between items-start mb-6">
-            <h1 className={`text-4xl md:text-5xl font-serif font-bold mb-0 tracking-tight leading-tight ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Project<br/>Inquiry.</h1>
+          <div className="flex justify-between items-start mb-12">
+            <Logo theme={theme} />
             <button 
               onClick={toggleTheme}
               className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'border-[#eee] text-[#999] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}

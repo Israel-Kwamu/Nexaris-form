@@ -5,6 +5,7 @@ import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, User }
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { InputField } from '../components/FormFields';
 import { Sun, Moon } from 'lucide-react';
+import { Logo } from '../components/Logo';
 
 export default function AdminLogin() {
   const [email, setEmail] = useState('');
@@ -96,6 +97,9 @@ export default function AdminLogin() {
   return (
     <div className={`min-h-screen flex items-center justify-center transition-colors duration-500 p-6 lg:p-12 ${theme === 'dark' ? 'bg-[#000]' : 'bg-[#fafafa]'}`}>
       <div className={`relative p-8 md:p-12 border w-full max-w-sm text-center transition-colors shadow-[0_30px_60px_rgba(0,0,0,0.5)] ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}>
+        <div className="flex justify-center mb-10">
+          <Logo theme={theme} />
+        </div>
         <button 
           onClick={toggleTheme}
           className={`absolute top-4 right-4 p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'border-[#eee] text-[#999] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}

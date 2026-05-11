@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, R
 import { auth, db } from '../lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { Skeleton } from '../components/Skeleton';
+import { Logo } from '../components/Logo';
 import { 
   BarChart, 
   Bar, 
@@ -22,6 +23,7 @@ import {
   getDocs, 
   doc, 
   updateDoc, 
+  deleteDoc,
   orderBy, 
   limit, 
   startAfter, 
@@ -96,10 +98,6 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (selectedLead) {
-      if (!selectedLead.status || selectedLead.status === 'new') {
-        // Auto-mark as pending when viewing a new lead
-        updateLeadStatus(selectedLead.id, 'pending');
-      }
       setInternalNotes(selectedLead.internalNotes || '');
     } else {
       setInternalNotes('');
@@ -337,18 +335,23 @@ export default function AdminDashboard() {
 
   const handleBatchDelete = async () => {
     if (selectedIds.size === 0) return;
-    if (!window.confirm(`Are you sure you want to delete ${selectedIds.size} selected inquiries?`)) return;
+    const confirmDelete = window.confirm(`Are you sure you want to delete ${selectedIds.size} selected inquiries?`);
+    if (!confirmDelete) return;
+    
     setIsBatchProcessing(true);
     try {
       const batch = writeBatch(db);
-      selectedIds.forEach(id => {
-        batch.delete(doc(db, 'leads', id));
-      });
+      for (const id of Array.from(selectedIds)) {
+        batch.delete(doc(db, 'leads', id as string));
+      }
       await batch.commit();
       setSelectedIds(new Set());
-      fetchLeads();
-    } catch (err) {
+      setLeads(prev => prev.filter(l => !selectedIds.has(l.id)));
+      fetchStats();
+      alert(`Deleted ${selectedIds.size} inquiries.`);
+    } catch (err: any) {
       console.error("Batch delete failed", err);
+      alert("Batch delete failed: " + (err.message || "Insufficient permissions"));
     } finally {
       setIsBatchProcessing(false);
     }
@@ -420,14 +423,82 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteLead = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this inquiry? This action cannot be undone.")) return;
+    console.log(`[Nexaris Admin] Requesting delete for lead: ${id}`);
+    const confirmDelete = window.confirm("Are you sure you want to delete this inquiry? This action cannot be undone.");
+    if (!confirmDelete) {
+      console.log("[Nexaris Admin] Delete cancelled by user");
+      return;
+    }
+    
     try {
-      const { deleteDoc } = await import('firebase/firestore');
+      console.log(`[Nexaris Admin] Executing deleteDoc for ${id}`);
       await deleteDoc(doc(db, 'leads', id));
-      fetchLeads();
+      
+      // Update local state immediately
+      setLeads(prev => prev.filter(l => l.id !== id));
       if (selectedLead?.id === id) setSelectedLead(null);
-    } catch (err) {
-      console.error("Failed to delete lead", err);
+      fetchStats(); // Update stats
+      console.log("[Nexaris Admin] Lead deleted successfully");
+    } catch (err: any) {
+      console.error("[Nexaris Admin] Failed to delete lead", err);
+      alert("Failed to delete: " + (err.message || "Insufficient permissions"));
+    }
+  };
+
+  const deleteActivity = async (leadId: string, activityIndex: number) => {
+    const confirmDelete = window.confirm("Are you sure you want to delete this activity record?");
+    if (!confirmDelete) return;
+    
+    try {
+      const leadRef = doc(db, 'leads', leadId);
+      const leadSnap = await getDoc(leadRef);
+      if (!leadSnap.exists()) return;
+      
+      const currentActivities = leadSnap.data().activities || [];
+      const updatedActivities = currentActivities.filter((_: any, index: number) => index !== activityIndex);
+      
+      await updateDoc(leadRef, {
+        activities: updatedActivities,
+        updatedAt: serverTimestamp()
+      });
+      
+      setSelectedLead(prev => (prev && prev.id === leadId) ? { ...prev, activities: updatedActivities } : prev);
+      setLeads(prev => prev.map(l => l.id === leadId ? { ...l, activities: updatedActivities, updatedAt: new Date().toISOString() } : l));
+    } catch (err: any) {
+      console.error("Failed to delete activity", err);
+      alert("Failed to delete activity: " + (err.message || "Insufficient permissions"));
+    }
+  };
+
+  const clearActivities = async (leadId: string) => {
+    console.log(`[Nexaris Admin] Requesting clear history for lead: ${leadId}`);
+    const confirmClear = window.confirm("Are you sure you want to clear the entire interaction history for this lead?");
+    if (!confirmClear) {
+      console.log("[Nexaris Admin] Clear history cancelled by user");
+      return;
+    }
+    
+    try {
+      const leadRef = doc(db, 'leads', leadId);
+      const activity = {
+        action: `Cleared interaction history`,
+        timestamp: new Date().toISOString(),
+        actor: auth.currentUser?.email || 'Nexaris Labs Admin'
+      };
+      
+      console.log(`[Nexaris Admin] Updating document activities for ${leadId}`);
+      await updateDoc(leadRef, {
+        activities: [activity],
+        updatedAt: serverTimestamp()
+      });
+
+      console.log("[Nexaris Admin] Local state update for selectedLead and leads list");
+      setSelectedLead(prev => (prev && prev.id === leadId) ? { ...prev, activities: [activity] } : prev);
+      setLeads(prev => prev.map(l => l.id === leadId ? { ...l, activities: [activity], updatedAt: new Date().toISOString() } : l));
+      console.log("[Nexaris Admin] History cleared and audit record created");
+    } catch (err: any) {
+      console.error("[Nexaris Admin] Failed to clear activities", err);
+      alert("Failed to clear history: " + (err.message || "Insufficient permissions"));
     }
   };
 
@@ -440,7 +511,7 @@ export default function AdminDashboard() {
     alert("Copied to clipboard: " + text);
   };
 
-  const handleReplyEmail = async (overrideLead?: any) => {
+  const handleReplyEmail = (overrideLead?: any) => {
     // Prevent the default event from being treated as a lead object
     let targetLead = overrideLead;
     if (!overrideLead || (overrideLead.nativeEvent && overrideLead.target)) {
@@ -448,39 +519,49 @@ export default function AdminDashboard() {
     }
     
     if (!targetLead || !targetLead.email) {
-      console.warn("No target lead or email found for reply");
+      alert("No email address found for this lead.");
       return;
     }
     
-    // Log activity
-    try {
-      if (targetLead.id) {
-        const leadRef = doc(db, 'leads', targetLead.id);
-        const activity = {
-          action: `Initiated Email Reply`,
-          timestamp: new Date().toISOString(),
-          actor: auth.currentUser?.email || 'Admin'
-        };
-        
-        const leadSnap = await getDoc(leadRef);
-        const activities = leadSnap.exists() ? (leadSnap.data()?.activities || []) : [];
-        
-        await updateDoc(leadRef, {
-          activities: [activity, ...activities].slice(0, 50)
-        });
-        
-        // Update local state if needed
-        if (selectedLead && selectedLead.id === targetLead.id) {
-          setSelectedLead({ ...selectedLead, activities: [activity, ...activities] });
-        }
-      }
-    } catch (err) {
-      console.error("Failed to log reply action", err);
-    }
-
     const subject = encodeURIComponent(`Project Inquiry Follow-up - ${targetLead.businessName || targetLead.fullName}`);
     const body = encodeURIComponent(`Hello ${targetLead.fullName},\n\nThank you for reaching out to us regarding your project inquiry. We've reviewed your brief and would love to discuss further...\n\nBest regards,\nAdmin Team`);
+    
+    // Open email client immediately to avoid async blocks
     window.location.href = `mailto:${targetLead.email}?subject=${subject}&body=${body}`;
+
+    // Log activity asynchronously
+    (async () => {
+      try {
+        if (targetLead.id) {
+          const leadRef = doc(db, 'leads', targetLead.id);
+          const activity = {
+            action: `Initiated Email Reply`,
+            timestamp: new Date().toISOString(),
+            actor: auth.currentUser?.email || 'Admin'
+          };
+          
+          const leadSnap = await getDoc(leadRef);
+          const activities = leadSnap.exists() ? (leadSnap.data()?.activities || []) : [];
+          
+          // Move to pending if still new
+          const currentStatus = targetLead.status || 'new';
+          const newStatus = currentStatus === 'new' ? 'pending' : currentStatus;
+          
+          await updateDoc(leadRef, {
+            status: newStatus,
+            activities: [activity, ...activities].slice(0, 50)
+          });
+          
+          // Update local states
+          if (selectedLead && selectedLead.id === targetLead.id) {
+            setSelectedLead(prev => prev ? { ...prev, status: newStatus, activities: [activity, ...activities].slice(0, 50) } : null);
+          }
+          setLeads(prev => prev.map(l => l.id === targetLead.id ? { ...l, status: newStatus, activities: [activity, ...activities].slice(0, 50) } : l));
+        }
+      } catch (err) {
+        console.error("Failed to log reply action", err);
+      }
+    })();
   };
 
   const toggleStar = async (lead: any) => {
@@ -619,8 +700,7 @@ export default function AdminDashboard() {
       <header className={`border-b transition-colors duration-500 py-4 px-6 md:p-6 sticky top-0 z-40 backdrop-blur-md ${theme === 'dark' ? 'border-[#111] bg-black/80' : 'border-[#e0e0e0] bg-white/80 whitespace-nowrap'}`}>
         <div className="max-w-7xl mx-auto flex justify-between items-center w-full">
           <div>
-            <h1 className={`text-lg md:text-xl font-serif font-bold tracking-tight transition-colors ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Admin <span className="text-[#c5a059]">Dashboard.</span></h1>
-            <p className={`text-[8px] md:text-[10px] uppercase tracking-[0.2em] mt-1 font-black italic transition-colors ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>Lead Management Intelligence</p>
+            <Logo theme={theme} />
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <button 
@@ -973,9 +1053,9 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="flex justify-end gap-1 mt-3">
-                    <button onClick={() => handleReplyEmail(lead)} className="p-2 text-[#333] hover:text-[#c5a059]"><Mail size={16} /></button>
-                    <button onClick={() => setSelectedLead(lead)} className="p-2 text-[#333] hover:text-[#c5a059]"><Maximize2 size={16} /></button>
-                    <button onClick={() => handleDeleteLead(lead.id)} className="p-2 text-[#333] hover:text-red-500"><XCircle size={16} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); handleReplyEmail(lead); }} className="p-2 text-[#333] hover:text-[#c5a059]"><Mail size={16} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); setSelectedLead(lead); }} className="p-2 text-[#333] hover:text-[#c5a059]"><Maximize2 size={16} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); handleDeleteLead(lead.id); }} className="p-2 text-[#333] hover:text-red-500" title="Delete Inquiry"><Trash2 size={16} /></button>
                   </div>
                 </div>
               ))
@@ -1101,25 +1181,25 @@ export default function AdminDashboard() {
                     <td className="p-4 text-right">
                       <div className="flex justify-end gap-2">
                         <button 
-                          onClick={() => handleReplyEmail(lead)}
+                          onClick={(e) => { e.stopPropagation(); handleReplyEmail(lead); }}
                           className="text-[#333] hover:text-[#c5a059] transition-all p-2 transform hover:scale-110"
                           title="Quick Reply"
                         >
                           <Mail size={16} />
                         </button>
                         <button 
-                          onClick={() => setSelectedLead(lead)}
+                          onClick={(e) => { e.stopPropagation(); setSelectedLead(lead); }}
                           className="text-[#333] hover:text-[#c5a059] transition-all p-2 transform hover:scale-110"
                           title="View Details"
                         >
                           <Maximize2 size={16} />
                         </button>
                         <button 
-                          onClick={() => handleDeleteLead(lead.id)}
+                          onClick={(e) => { e.stopPropagation(); handleDeleteLead(lead.id); }}
                           className="text-[#333] hover:text-red-500 transition-all p-2 transform hover:scale-110"
-                          title="Delete"
+                          title="Delete Inquiry"
                         >
-                          <XCircle size={16} />
+                          <Trash2 size={16} />
                         </button>
                       </div>
                     </td>
@@ -1199,6 +1279,13 @@ export default function AdminDashboard() {
                     title="Reply via Email"
                   >
                     <Mail size={16} className="md:w-[18px] md:h-[18px]" />
+                  </button>
+                  <button 
+                    onClick={() => handleDeleteLead(selectedLead.id)}
+                    className={`p-2 md:p-3 transition-all border text-red-500/50 hover:text-red-500 hover:border-red-500/30 ${theme === 'dark' ? 'bg-[#080808] border-[#111]' : 'bg-white border-[#eee]'}`}
+                    title="Delete Permanently"
+                  >
+                    <Trash2 size={16} className="md:w-[18px] md:h-[18px]" />
                   </button>
                   <button 
                     onClick={() => setSelectedLead(null)}
@@ -1428,20 +1515,35 @@ export default function AdminDashboard() {
 
                     <section className={`mt-10 pt-10 border-t no-print ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}>
                       <div className="flex justify-between items-center mb-6">
-                        <h3 className={`text-[10px] uppercase tracking-[0.2em] font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Activity History</h3>
-                        <Clock size={14} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
+                        <div className="flex items-center gap-6">
+                          <h3 className={`text-[10px] uppercase tracking-[0.2em] font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Activity History</h3>
+                          <button 
+                            onClick={(e) => { e.stopPropagation(); clearActivities(selectedLead.id); }}
+                            className={`text-[10px] uppercase tracking-widest font-black transition-all pb-1 border-b border-transparent hover:border-red-500 hover:text-red-500 ${theme === 'dark' ? 'text-[#333]' : 'text-[#bbb]'}`}
+                          >
+                            Clear History
+                          </button>
+                        </div>
+                        <Clock size={16} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
                       </div>
                       <div className="space-y-4">
                         {selectedLead.activities && selectedLead.activities.length > 0 ? (
                           selectedLead.activities.map((activity: any, i: number) => (
-                            <div key={i} className="flex gap-4 items-start">
+                            <div key={i} className="flex gap-4 items-start group/activity">
                               <div className={`mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0 ${theme === 'dark' ? 'bg-[#333]' : 'bg-[#eee]'}`} />
-                              <div>
-                                <p className={`text-[11px] font-medium ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`}>{activity.action}</p>
+                              <div className="flex-1 min-w-0">
+                                <p className={`text-[11px] font-medium break-words ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`}>{activity.action}</p>
                                 <p className={`text-[9px] uppercase tracking-widest mt-0.5 ${theme === 'dark' ? 'text-[#555]' : 'text-[#bbb]'}`}>
                                   {activity.actor} — {format(new Date(activity.timestamp), 'MMM dd, HH:mm')}
                                 </p>
                               </div>
+                              <button 
+                                onClick={() => deleteActivity(selectedLead.id, i)}
+                                className={`transition-opacity p-1 hover:text-red-500 md:opacity-0 md:group-hover/activity:opacity-100 ${theme === 'dark' ? 'text-[#333]' : 'text-[#ccc]'}`}
+                                title="Delete entry"
+                              >
+                                <Trash2 size={12} />
+                              </button>
                             </div>
                           ))
                         ) : (
