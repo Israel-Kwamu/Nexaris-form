@@ -2,19 +2,20 @@ import React, { useState, useRef } from 'react';
 import { CheckCircle2, ChevronDown, Upload } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-const inputClasses = "w-full px-0 py-3 bg-transparent border-b border-[#333] text-[#e0e0e0] font-bold focus:ring-0 focus:border-[#c5a059] placeholder-[#555] transition-colors focus:outline-none";
-
 interface InputFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
   errorMessage?: string;
+  theme?: 'dark' | 'light';
 }
 
-export const InputField: React.FC<InputFieldProps> = ({ label, errorMessage, ...props }) => (
+export const InputField: React.FC<InputFieldProps> = ({ label, errorMessage, theme = 'dark', ...props }) => (
   <div className="mb-8 group">
-    <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+    <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : (theme === 'dark' ? 'text-[#666] group-focus-within:text-[#c5a059]' : 'text-[#999] group-focus-within:text-[#c5a059]')}`}>{label}</label>
     <input
       {...props}
-      className={`${inputClasses} hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}
+      className={`w-full px-0 py-3 bg-transparent border-b font-bold focus:ring-0 focus:border-[#c5a059] transition-colors focus:outline-none 
+        ${theme === 'dark' ? 'text-[#e0e0e0] border-[#333] placeholder-[#555] hover:border-[#555]' : 'text-black border-[#eee] placeholder-[#bbb] hover:border-[#ddd]'} 
+        ${errorMessage ? "border-red-500 hover:border-red-500" : ""}`}
     />
     {errorMessage && (
       <motion.p 
@@ -37,7 +38,8 @@ export const PhoneField: React.FC<{
   countryCode: string;
   onCountryCodeChange: (code: string) => void;
   name?: string;
-}> = ({ label, errorMessage, value, onChange, onBlur, countryCode, onCountryCodeChange, name }) => {
+  theme?: 'dark' | 'light';
+}> = ({ label, errorMessage, value, onChange, onBlur, countryCode, onCountryCodeChange, name, theme = 'dark' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -83,13 +85,13 @@ export const PhoneField: React.FC<{
 
   return (
     <div ref={containerRef} className={`mb-8 group relative ${isOpen ? 'z-50' : 'z-30'}`}>
-      <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
-      <div className={`flex border-b ${errorMessage ? 'border-red-500' : 'border-[#333] hover:border-[#555] focus-within:border-[#c5a059]'} transition-colors relative`}>
+      <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : (theme === 'dark' ? 'text-[#666] group-focus-within:text-[#c5a059]' : 'text-[#999] group-focus-within:text-[#c5a059]')}`}>{label}</label>
+      <div className={`flex border-b transition-colors relative ${errorMessage ? 'border-red-500' : (theme === 'dark' ? 'border-[#333] hover:border-[#555] focus-within:border-[#c5a059]' : 'border-[#eee] hover:border-[#ddd] focus-within:border-[#c5a059]')}`}>
         <div 
-          className="flex items-center gap-1 min-w-[80px] bg-transparent py-3 pr-2 cursor-pointer text-[#e0e0e0] font-bold text-sm hover:text-white transition-colors"
+          className={`flex items-center gap-1 min-w-[80px] bg-transparent py-3 pr-2 cursor-pointer font-bold text-sm transition-colors ${theme === 'dark' ? 'text-[#e0e0e0] hover:text-white' : 'text-black hover:text-[#c5a059]'}`}
           onClick={() => setIsOpen(!isOpen)}
         >
-          {countryCode} <ChevronDown size={14} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
+          {countryCode} <ChevronDown size={14} className={`${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'} transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
         </div>
         
         <AnimatePresence>
@@ -101,7 +103,7 @@ export const PhoneField: React.FC<{
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.98 }}
                 transition={{ duration: 0.2, ease: "easeOut" }}
-                className="absolute top-full left-0 w-64 bg-[#111] border border-[#222] mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-sm"
+                className={`absolute top-full left-0 w-64 border mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-sm overflow-hidden ${theme === 'dark' ? 'bg-[#111] border-[#222]' : 'bg-white border-[#eee]'}`}
               >
                 <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
                   {countryCodes.map(c => {
@@ -109,14 +111,14 @@ export const PhoneField: React.FC<{
                     return (
                       <div
                         key={c.code}
-                        className={`flex justify-between items-center p-3 text-sm cursor-pointer mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white'}`}
+                        className={`flex justify-between items-center p-3 text-sm cursor-pointer mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : (theme === 'dark' ? 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white' : 'text-[#666] hover:bg-[#c5a059]/10 hover:text-black')}`}
                         onClick={() => {
                           onCountryCodeChange(c.code);
                           setIsOpen(false);
                         }}
                       >
                         <span>{c.label}</span>
-                        <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                        <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : (theme === 'dark' ? 'border-[#333]' : 'border-[#eee]')}`}>
                            {isSelected && <CheckCircle2 size={12} className="text-black" />}
                         </div>
                       </div>
@@ -129,7 +131,7 @@ export const PhoneField: React.FC<{
         </AnimatePresence>
 
         <input
-          className={`flex-1 px-2 py-3 bg-transparent text-[#e0e0e0] font-medium focus:ring-0 placeholder-[#444] focus:outline-none`}
+          className={`flex-1 px-2 py-3 bg-transparent font-medium focus:ring-0 focus:outline-none ${theme === 'dark' ? 'text-[#e0e0e0] placeholder-[#444]' : 'text-black placeholder-[#bbb]'}`}
           value={value}
           onChange={onChange}
           onBlur={onBlur}
@@ -154,17 +156,18 @@ export const PhoneField: React.FC<{
 interface TextAreaFieldProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: string;
   errorMessage?: string;
+  theme?: 'dark' | 'light';
 }
 
-export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessage, maxLength, value, ...props }) => {
+export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessage, theme = 'dark', maxLength, value, ...props }) => {
   const currentLength = value ? String(value).length : 0;
   
   return (
     <div className="mb-8 group">
       <div className="flex justify-between items-end mb-2">
-        <label className={`block text-[10px] font-black uppercase tracking-[0.2em] font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+        <label className={`block text-[10px] font-black uppercase tracking-[0.2em] font-sans transition-colors ${errorMessage ? 'text-red-500' : (theme === 'dark' ? 'text-[#666] group-focus-within:text-[#c5a059]' : 'text-[#999] group-focus-within:text-[#c5a059]')}`}>{label}</label>
         {maxLength && (
-          <span className={`text-[9px] font-mono tracking-widest ${currentLength > maxLength * 0.9 ? 'text-red-500' : 'text-[#444]'}`}>
+          <span className={`text-[9px] font-mono tracking-widest ${currentLength > maxLength * 0.9 ? 'text-red-500' : (theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]')}`}>
             {currentLength}/{maxLength}
           </span>
         )}
@@ -173,7 +176,9 @@ export const TextAreaField: React.FC<TextAreaFieldProps> = ({ label, errorMessag
         {...props}
         value={value}
         maxLength={maxLength}
-        className={`${inputClasses} resize-none min-h-[100px] hover:border-[#555] ${errorMessage ? "border-red-500" : ""}`}
+        className={`w-full px-0 py-3 bg-transparent border-b font-bold focus:ring-0 focus:border-[#c5a059] transition-colors focus:outline-none resize-none min-h-[100px]
+          ${theme === 'dark' ? 'text-[#e0e0e0] border-[#333] placeholder-[#555] hover:border-[#555]' : 'text-black border-[#eee] placeholder-[#bbb] hover:border-[#ddd]'} 
+          ${errorMessage ? "border-red-500 hover:border-red-500" : ""}`}
         rows={3}
       />
       {errorMessage && (
@@ -195,18 +200,20 @@ export const MultiSelect: React.FC<{
   selected: string[];
   onChange: (selected: string[]) => void;
   errorMessage?: string;
-}> = ({ label, options, selected, onChange, errorMessage }) => {
+  theme?: 'dark' | 'light';
+}> = ({ label, options, selected, onChange, errorMessage, theme = 'dark' }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <div className={`mb-8 relative group ${isOpen ? 'z-50' : 'z-30'}`}>
-      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : (theme === 'dark' ? 'text-[#666] group-focus-within:text-[#c5a059]' : 'text-[#999] group-focus-within:text-[#c5a059]')}`}>{label}</label>
       <div
-        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent border-b hover:border-[#555] ${errorMessage ? "border-red-500" : "border-[#333]"}`}
+        className={`w-full px-0 py-3 bg-transparent border-b font-bold focus:ring-0 focus:border-[#c5a059] transition-colors focus:outline-none cursor-pointer flex justify-between items-center 
+          ${theme === 'dark' ? 'border-[#333] hover:border-[#555]' : 'border-[#eee] hover:border-[#ddd]'} ${errorMessage ? "border-red-500" : ""}`}
         onClick={() => setIsOpen(!isOpen)}
       >
-         <span className={selected.length === 0 ? "text-[#444]" : "text-[#e0e0e0]"}>{selected.length === 0 ? "Select options..." : `${selected.length} selected`}</span>
-         <ChevronDown size={16} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
+         <span className={selected.length === 0 ? (theme === 'dark' ? "text-[#444]" : "text-[#bbb]") : (theme === 'dark' ? "text-[#e0e0e0]" : "text-black")}>{selected.length === 0 ? "Select options..." : `${selected.length} selected`}</span>
+         <ChevronDown size={16} className={`${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'} transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
       </div>
 
       <AnimatePresence>
@@ -218,13 +225,13 @@ export const MultiSelect: React.FC<{
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.98 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
-              className="absolute top-full left-0 w-full bg-[#111] border border-[#222] mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-sm"
+              className={`absolute top-full left-0 w-full border mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-sm overflow-hidden ${theme === 'dark' ? 'bg-[#111] border-[#222]' : 'bg-white border-[#eee]'}`}
             >
               <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
                 {options.map(option => (
                   <div 
                     key={option} 
-                    className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white'} `}
+                    className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${selected.includes(option) ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : (theme === 'dark' ? 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white' : 'text-[#666] hover:bg-[#c5a059]/10 hover:text-black')} `}
                     onClick={() => {
                       if (selected.includes(option)) {
                         onChange(selected.filter(item => item !== option));
@@ -234,16 +241,16 @@ export const MultiSelect: React.FC<{
                     }}
                   >
                     <span>{option}</span>
-                    <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${selected.includes(option) ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                    <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${selected.includes(option) ? 'bg-[#c5a059] border-[#c5a059]' : (theme === 'dark' ? 'border-[#333]' : 'border-[#eee]')}`}>
                       {selected.includes(option) && <CheckCircle2 size={12} className="text-black" />}
                     </div>
                   </div>
                 ))}
               </div>
-              <div className="border-t border-[#222] p-4 bg-[#0a0a0a]">
+              <div className={`border-t p-4 ${theme === 'dark' ? 'border-[#222] bg-[#0a0a0a]' : 'border-[#eee] bg-[#f9f9f9]'}`}>
                 <button
                   type="button"
-                  className="w-full py-3 bg-[#111] border border-[#222] text-[#e0e0e0] font-semibold uppercase tracking-widest text-[10px] hover:bg-[#c5a059] hover:text-black hover:border-[#c5a059] transition-all"
+                  className={`w-full py-3 border font-semibold uppercase tracking-widest text-[10px] transition-all ${theme === 'dark' ? 'bg-[#111] border-[#222] text-[#e0e0e0] hover:bg-[#c5a059] hover:text-black hover:border-[#c5a059]' : 'bg-white border-[#eee] text-[#666] hover:bg-[#c5a059] hover:text-black hover:border-[#c5a059]'}`}
                   onClick={() => setIsOpen(false)}
                 >
                   Confirm Selection
@@ -275,7 +282,8 @@ export const SelectField: React.FC<{
   onBlur?: (e: any) => void;
   errorMessage?: string;
   placeholder?: string;
-}> = ({ label, name, options, value, onChange, onBlur, errorMessage, placeholder = "Select option..." }) => {
+  theme?: 'dark' | 'light';
+}> = ({ label, name, options, value, onChange, onBlur, errorMessage, placeholder = "Select option...", theme = 'dark' }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   let displayValue = "";
@@ -286,13 +294,14 @@ export const SelectField: React.FC<{
 
   return (
     <div className={`mb-8 relative group ${isOpen ? 'z-50' : 'z-30'}`}>
-      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : (theme === 'dark' ? 'text-[#666] group-focus-within:text-[#c5a059]' : 'text-[#999] group-focus-within:text-[#c5a059]')}`}>{label}</label>
       <div
-        className={`${inputClasses} cursor-pointer flex justify-between items-center bg-transparent border-b hover:border-[#555] ${errorMessage ? "border-red-500" : "border-[#333]"}`}
+        className={`w-full px-0 py-3 bg-transparent border-b font-bold focus:ring-0 focus:border-[#c5a059] transition-colors focus:outline-none cursor-pointer flex justify-between items-center 
+          ${theme === 'dark' ? 'border-[#333] hover:border-[#555]' : 'border-[#eee] hover:border-[#ddd]'} ${errorMessage ? "border-red-500" : ""}`}
         onClick={() => setIsOpen(!isOpen)}
       >
-         <span className={displayValue ? "text-[#e0e0e0]" : "text-[#444]"}>{displayValue || placeholder}</span>
-         <ChevronDown size={16} className={`text-[#666] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
+         <span className={displayValue ? (theme === 'dark' ? "text-[#e0e0e0]" : "text-black") : (theme === 'dark' ? "text-[#444]" : "text-[#bbb]")}>{displayValue || placeholder}</span>
+         <ChevronDown size={16} className={`${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'} transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
       </div>
 
       <AnimatePresence>
@@ -307,7 +316,7 @@ export const SelectField: React.FC<{
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.98 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
-              className="absolute top-full left-0 w-full bg-[#111] border border-[#222] mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-sm"
+              className={`absolute top-full left-0 w-full border mt-2 z-20 flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-sm overflow-hidden ${theme === 'dark' ? 'bg-[#111] border-[#222]' : 'bg-white border-[#eee]'}`}
             >
               <div className="max-h-60 overflow-y-auto px-2 py-2 custom-scrollbar">
                 {options.map(option => {
@@ -317,14 +326,14 @@ export const SelectField: React.FC<{
                    return (
                      <div 
                        key={optValue} 
-                       className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white'}`}
+                       className={`flex items-center justify-between p-3 cursor-pointer text-sm mb-1 rounded-sm transition-all ${isSelected ? 'bg-[#c5a059]/20 text-[#c5a059] font-medium' : (theme === 'dark' ? 'text-[#888] hover:bg-[#c5a059]/10 hover:text-white' : 'text-[#666] hover:bg-[#c5a059]/10 hover:text-black')}`}
                        onClick={() => {
                           onChange(optValue);
                           setIsOpen(false);
                        }}
                      >
                         <span>{optLabel}</span>
-                        <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : 'border-[#333]'}`}>
+                        <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'bg-[#c5a059] border-[#c5a059]' : (theme === 'dark' ? 'border-[#333]' : 'border-[#eee]')}`}>
                            {isSelected && <CheckCircle2 size={12} className="text-black" />}
                         </div>
                      </div>
@@ -354,7 +363,8 @@ export const FileUploadField: React.FC<{
   value?: string;
   fileName?: string;
   errorMessage?: string;
-}> = ({ label, onChange, value, fileName, errorMessage }) => {
+  theme?: 'dark' | 'light';
+}> = ({ label, onChange, value, fileName, errorMessage, theme = 'dark' }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragActive, setIsDragActive] = useState(false);
 
@@ -413,9 +423,10 @@ export const FileUploadField: React.FC<{
 
   return (
     <div className="mb-8 group">
-      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : 'text-[#666] group-focus-within:text-[#c5a059]'}`}>{label}</label>
+      <label className={`block text-[10px] font-bold uppercase tracking-[0.2em] mb-2 font-sans transition-colors ${errorMessage ? 'text-red-500' : (theme === 'dark' ? 'text-[#666] group-focus-within:text-[#c5a059]' : 'text-[#999] group-focus-within:text-[#c5a059]')}`}>{label}</label>
       <div 
-        className={`w-full p-6 border border-dashed ${isDragActive ? 'border-[#c5a059] bg-[#c5a059]/5' : errorMessage ? 'border-red-500 bg-transparent' : 'border-[#333] hover:border-[#555] bg-transparent'} rounded-none flex items-center justify-center flex-col cursor-pointer transition-all`}
+        className={`w-full p-6 border border-dashed transition-all cursor-pointer flex items-center justify-center flex-col rounded-none
+          ${isDragActive ? 'border-[#c5a059] bg-[#c5a059]/5' : errorMessage ? 'border-red-500 bg-transparent' : (theme === 'dark' ? 'border-[#333] hover:border-[#555] bg-transparent' : 'border-[#eee] hover:border-[#ddd] bg-transparent')}`}
         onDragOver={(e) => { e.preventDefault(); setIsDragActive(true); }}
         onDragLeave={() => setIsDragActive(false)}
         onDrop={(e) => {
@@ -439,13 +450,13 @@ export const FileUploadField: React.FC<{
         {value ? (
            <div className="flex flex-col items-center">
               <CheckCircle2 size={24} className="text-[#c5a059] mb-2" />
-              <span className="text-sm text-[#e0e0e0] font-light text-center break-all">{fileName || 'File uploaded'}</span>
-              <span className="text-xs text-[#666] mt-1 hover:text-[#c5a059]">Click or drag to replace</span>
+              <span className={`text-sm font-light text-center break-all ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-black'}`}>{fileName || 'File uploaded'}</span>
+              <span className={`text-xs mt-1 hover:text-[#c5a059] ${theme === 'dark' ? 'text-[#666]' : 'text-[#999]'}`}>Click or drag to replace</span>
            </div>
         ) : (
            <div className="flex flex-col items-center">
-              <Upload size={24} className="text-[#666] mb-2 group-hover:text-[#c5a059] transition-colors" />
-              <span className="text-sm text-[#888] font-light text-center group-hover:text-[#e0e0e0] transition-colors">Drag & drop your logo here, or <span className="text-[#c5a059]">click to browse</span></span>
+              <Upload size={24} className={`mb-2 group-hover:text-[#c5a059] transition-colors ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`} />
+              <span className={`text-sm font-light text-center transition-colors ${theme === 'dark' ? 'text-[#888] group-hover:text-[#e0e0e0]' : 'text-[#888] group-hover:text-black'}`}>Drag & drop your logo here, or <span className="text-[#c5a059]">click to browse</span></span>
            </div>
         )}
       </div>

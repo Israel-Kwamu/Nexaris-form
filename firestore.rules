@@ -36,7 +36,12 @@ service cloud.firestore {
              data.email is string && data.email.size() <= 200 &&
              data.createdAt is timestamp &&
              (!('status' in data) || data.status in ['new', 'pending', 'completed', 'rejected']) &&
-             (!('logoFile' in data) || data.logoFile is string && data.logoFile.size() <= 900000);
+             (!('logoFile' in data) || data.logoFile is string && data.logoFile.size() <= 900000) &&
+             (!('internalNotes' in data) || data.internalNotes is string && data.internalNotes.size() <= 5000) &&
+             (!('isStarred' in data) || data.isStarred is bool) &&
+             (!('tags' in data) || data.tags is list) &&
+             (!('activities' in data) || data.activities is list) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     // --- Collections ---
@@ -49,8 +54,9 @@ service cloud.firestore {
       
       allow update: if isAdmin() && 
                     isValidLead(incoming()) && 
-                    (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
-                     incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'internalNotes']));
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'updatedAt', 'internalNotes', 'activities', 'isStarred', 'tags'
+                    ]);
       
       allow delete: if isAdmin();
     }

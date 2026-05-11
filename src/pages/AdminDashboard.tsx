@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw, BarChart3, Clock, CheckCircle, XCircle, Mail, Printer, Trash2, CheckCircle2 as CheckIcon, AlertCircle, Copy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, RefreshCw, BarChart3, Clock, CheckCircle, XCircle, Mail, Printer, Trash2, CheckCircle2 as CheckIcon, AlertCircle, Copy, Sun, Moon, Star, Tag } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { Skeleton } from '../components/Skeleton';
@@ -72,8 +72,19 @@ export default function AdminDashboard() {
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('date-desc');
   const [internalNotes, setInternalNotes] = useState('');
+  const [newTag, setNewTag] = useState('');
+  const [starredOnly, setStarredOnly] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
   const [totalPages, setTotalPages] = useState(1);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    return (localStorage.getItem('adminTheme') as 'dark' | 'light') || 'dark';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('adminTheme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
   const [totalLeads, setTotalLeads] = useState(0);
   const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [firstVisible, setFirstVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -305,7 +316,7 @@ export default function AdminDashboard() {
         const ref = doc(db, 'leads', id as string);
         // Log individual activity in history
         const leadSnap = await getDoc(ref);
-        const activities = leadSnap.exists() ? (leadSnap.data().activities || []) : [];
+        const activities = leadSnap.exists() ? (leadSnap.data()?.activities || []) : [];
         
         batch.update(ref, { 
           status, 
@@ -430,28 +441,38 @@ export default function AdminDashboard() {
   };
 
   const handleReplyEmail = async (overrideLead?: any) => {
-    const targetLead = overrideLead || selectedLead;
-    if (!targetLead) return;
+    // Prevent the default event from being treated as a lead object
+    let targetLead = overrideLead;
+    if (!overrideLead || (overrideLead.nativeEvent && overrideLead.target)) {
+      targetLead = selectedLead;
+    }
+    
+    if (!targetLead || !targetLead.email) {
+      console.warn("No target lead or email found for reply");
+      return;
+    }
     
     // Log activity
     try {
-      const leadRef = doc(db, 'leads', targetLead.id);
-      const activity = {
-        action: `Initiated Email Reply`,
-        timestamp: new Date().toISOString(),
-        actor: auth.currentUser?.email || 'Admin'
-      };
-      
-      const leadSnap = await getDoc(leadRef);
-      const activities = leadSnap.exists() ? (leadSnap.data().activities || []) : [];
-      
-      await updateDoc(leadRef, {
-        activities: [activity, ...activities].slice(0, 50)
-      });
-      
-      // Update local state if needed
-      if (selectedLead && selectedLead.id === targetLead.id) {
-        setSelectedLead({ ...selectedLead, activities: [activity, ...activities] });
+      if (targetLead.id) {
+        const leadRef = doc(db, 'leads', targetLead.id);
+        const activity = {
+          action: `Initiated Email Reply`,
+          timestamp: new Date().toISOString(),
+          actor: auth.currentUser?.email || 'Admin'
+        };
+        
+        const leadSnap = await getDoc(leadRef);
+        const activities = leadSnap.exists() ? (leadSnap.data()?.activities || []) : [];
+        
+        await updateDoc(leadRef, {
+          activities: [activity, ...activities].slice(0, 50)
+        });
+        
+        // Update local state if needed
+        if (selectedLead && selectedLead.id === targetLead.id) {
+          setSelectedLead({ ...selectedLead, activities: [activity, ...activities] });
+        }
       }
     } catch (err) {
       console.error("Failed to log reply action", err);
@@ -460,6 +481,84 @@ export default function AdminDashboard() {
     const subject = encodeURIComponent(`Project Inquiry Follow-up - ${targetLead.businessName || targetLead.fullName}`);
     const body = encodeURIComponent(`Hello ${targetLead.fullName},\n\nThank you for reaching out to us regarding your project inquiry. We've reviewed your brief and would love to discuss further...\n\nBest regards,\nAdmin Team`);
     window.location.href = `mailto:${targetLead.email}?subject=${subject}&body=${body}`;
+  };
+
+  const toggleStar = async (lead: any) => {
+    try {
+      const leadRef = doc(db, 'leads', lead.id);
+      const isStarred = !lead.isStarred;
+      const activity = {
+        action: isStarred ? 'Pinned to High Priority' : 'Removed from Priority',
+        timestamp: new Date().toISOString(),
+        actor: auth.currentUser?.email || 'Admin'
+      };
+
+      const activities = lead.activities || [];
+      await updateDoc(leadRef, {
+        isStarred,
+        activities: [activity, ...activities].slice(0, 50)
+      });
+
+      // Update local state
+      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, isStarred, activities: [activity, ...activities] } : l));
+      if (selectedLead && selectedLead.id === lead.id) {
+        setSelectedLead({ ...selectedLead, isStarred, activities: [activity, ...activities] });
+      }
+    } catch (err) {
+      console.error("Failed to toggle star", err);
+    }
+  };
+
+  const handleAddTag = async () => {
+    if (!selectedLead || !newTag.trim()) return;
+    const tag = newTag.trim();
+    if ((selectedLead.tags || []).includes(tag)) return;
+
+    try {
+      const leadRef = doc(db, 'leads', selectedLead.id);
+      const tags = [...(selectedLead.tags || []), tag];
+      const activity = {
+        action: `Added tag: ${tag}`,
+        timestamp: new Date().toISOString(),
+        actor: auth.currentUser?.email || 'Admin'
+      };
+
+      const activities = selectedLead.activities || [];
+      await updateDoc(leadRef, {
+        tags,
+        activities: [activity, ...activities].slice(0, 50)
+      });
+
+      setNewTag('');
+      setSelectedLead({ ...selectedLead, tags, activities: [activity, ...activities] });
+      setLeads(prev => prev.map(l => l.id === selectedLead.id ? { ...l, tags, activities: [activity, ...activities] } : l));
+    } catch (err) {
+      console.error("Failed to add tag", err);
+    }
+  };
+
+  const handleRemoveTag = async (tagToRemove: string) => {
+    if (!selectedLead) return;
+    try {
+      const leadRef = doc(db, 'leads', selectedLead.id);
+      const tags = (selectedLead.tags || []).filter((t: string) => t !== tagToRemove);
+      const activity = {
+        action: `Removed tag: ${tagToRemove}`,
+        timestamp: new Date().toISOString(),
+        actor: auth.currentUser?.email || 'Admin'
+      };
+
+      const activities = selectedLead.activities || [];
+      await updateDoc(leadRef, {
+        tags,
+        activities: [activity, ...activities].slice(0, 50)
+      });
+
+      setSelectedLead({ ...selectedLead, tags, activities: [activity, ...activities] });
+      setLeads(prev => prev.map(l => l.id === selectedLead.id ? { ...l, tags, activities: [activity, ...activities] } : l));
+    } catch (err) {
+      console.error("Failed to remove tag", err);
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -471,16 +570,16 @@ export default function AdminDashboard() {
     }
   };
 
-  const getPriority = (budget: string) => {
-    if (!budget) return { label: 'Low', color: 'text-gray-500', value: 1 };
+  const getPriority = (budget: any) => {
+    if (!budget || typeof budget !== 'string') return { label: 'Low', color: 'text-gray-500', value: 1 };
     if (budget.includes('1.5M+')) return { label: 'Elite', color: 'text-purple-500', value: 4 };
     if (budget.includes('700k – ₦1.5M')) return { label: 'High', color: 'text-orange-500', value: 3 };
     if (budget.includes('300k – ₦700k')) return { label: 'Med', color: 'text-blue-500', value: 2 };
     return { label: 'Low', color: 'text-gray-500', value: 1 };
   };
 
-  const getBudgetValue = (budget: string) => {
-    if (!budget) return 0;
+  const getBudgetValue = (budget: any) => {
+    if (!budget || typeof budget !== 'string') return 0;
     if (budget.includes('1.5M+')) return 1500000;
     if (budget.includes('700k – ₦1.5M')) return 700000;
     if (budget.includes('300k – ₦700k')) return 300000;
@@ -491,16 +590,18 @@ export default function AdminDashboard() {
   // Filtered and sorted leads
   const processedLeads = leads
     .filter(l => {
-      const matchesSearch = (l.fullName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (l.businessName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (l.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (l.phoneNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (l.budget || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = (l.fullName || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
+        (l.businessName || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
+        (l.email || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
+        (l.phoneNumber || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
+        (l.budget || '').toLowerCase().includes((searchTerm || '').toLowerCase());
       
       const priority = getPriority(l.budget).label.toLowerCase();
       const matchesPriority = priorityFilter === 'all' || priority === priorityFilter.toLowerCase();
       
-      return matchesSearch && matchesPriority;
+      const matchesStarred = !starredOnly || l.isStarred;
+      
+      return matchesSearch && matchesPriority && matchesStarred;
     })
     .sort((a, b) => {
       if (sortBy === 'date-desc') return b.createdAt > a.createdAt ? 1 : -1;
@@ -514,19 +615,28 @@ export default function AdminDashboard() {
   const filteredLeads = processedLeads;
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#e0e0e0] font-sans">
-      <header className="border-b border-[#111] bg-[#000] p-6 sticky top-0 z-40 backdrop-blur-md bg-black/80">
+    <div className={`min-h-screen transition-colors duration-500 font-sans ${theme === 'dark' ? 'bg-[#050505] text-[#e0e0e0]' : 'bg-[#fcfcfa] text-[#1a1a1a]'}`}>
+      <header className={`border-b transition-colors duration-500 py-4 px-6 md:p-6 sticky top-0 z-40 backdrop-blur-md ${theme === 'dark' ? 'border-[#111] bg-black/80' : 'border-[#e0e0e0] bg-white/80 whitespace-nowrap'}`}>
         <div className="max-w-7xl mx-auto flex justify-between items-center w-full">
           <div>
-            <h1 className="text-xl font-serif font-bold text-white tracking-tight">Admin <span className="text-[#c5a059]">Dashboard.</span></h1>
-            <p className="text-[#555] text-[10px] uppercase tracking-[0.2em] mt-1 font-black italic">Lead Management Intelligence</p>
+            <h1 className={`text-lg md:text-xl font-serif font-bold tracking-tight transition-colors ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Admin <span className="text-[#c5a059]">Dashboard.</span></h1>
+            <p className={`text-[8px] md:text-[10px] uppercase tracking-[0.2em] mt-1 font-black italic transition-colors ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>Lead Management Intelligence</p>
           </div>
-          <button 
-            onClick={handleLogout} 
-            className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-4 py-2 hover:border-[#c5a059]/50"
-          >
-            <LogOut size={14} /> Logout
-          </button>
+          <div className="flex items-center gap-2 sm:gap-4">
+            <button 
+              onClick={toggleTheme}
+              className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'border-[#eee] text-[#999] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+            >
+              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+            <button 
+              onClick={handleLogout} 
+              className={`flex items-center gap-2 text-[8px] md:text-[10px] uppercase tracking-widest transition-all border px-3 py-1.5 md:px-4 md:py-2 ${theme === 'dark' ? 'text-[#666] border-[#222] hover:text-[#c5a059] hover:border-[#c5a059]/50' : 'text-[#999] border-[#eee] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}
+            >
+              <LogOut size={12} /> <span className="hidden xs:inline">Logout</span>
+            </button>
+          </div>
         </div>
       </header>
       
@@ -541,14 +651,14 @@ export default function AdminDashboard() {
           <motion.div 
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="lg:col-span-3 bg-[#000] border border-[#111] p-6 shadow-2xl min-h-[300px] flex flex-col"
+            className={`lg:col-span-3 border transition-colors p-6 shadow-2xl min-h-[300px] flex flex-col ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
           >
             <div className="flex justify-between items-center mb-6">
               <div>
                 <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#c5a059] font-black">Inquiry Volume</h3>
-                <p className="text-[#444] text-[9px] uppercase tracking-widest mt-1">Last 14 Days</p>
+                <p className={`text-[9px] uppercase tracking-widest mt-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Last 14 Days</p>
               </div>
-              <BarChart3 size={16} className="text-[#222]" />
+              <BarChart3 size={16} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
             </div>
             <div className="flex-1 w-full h-full min-h-[200px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -559,22 +669,22 @@ export default function AdminDashboard() {
                       <stop offset="95%" stopColor="#c5a059" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#222" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? "#222" : "#f0f0f0"} vertical={false} />
                   <XAxis 
                     dataKey="day" 
                     axisLine={false} 
                     tickLine={false} 
-                    tick={{ fill: '#444', fontSize: 10, fontWeight: 700 }}
+                    tick={{ fill: theme === 'dark' ? '#444' : '#bbb', fontSize: 10, fontWeight: 700 }}
                     dy={10}
                   />
                   <YAxis 
                     axisLine={false} 
                     tickLine={false} 
-                    tick={{ fill: '#444', fontSize: 10, fontWeight: 700 }}
+                    tick={{ fill: theme === 'dark' ? '#444' : '#bbb', fontSize: 10, fontWeight: 700 }}
                   />
                   <Tooltip 
-                    contentStyle={{ backgroundColor: '#111', border: '1px solid #222', fontSize: '10px', color: '#fff', textTransform: 'uppercase' }}
-                    cursor={{ fill: 'rgba(197, 160, 89, 0.05)' }}
+                    contentStyle={{ backgroundColor: theme === 'dark' ? '#111' : '#fff', border: theme === 'dark' ? '1px solid #222' : '1px solid #eee', fontSize: '10px', color: theme === 'dark' ? '#fff' : '#000', textTransform: 'uppercase' }}
+                    cursor={{ fill: theme === 'dark' ? 'rgba(197, 160, 89, 0.05)' : 'rgba(197, 160, 89, 0.02)' }}
                   />
                   <Bar dataKey="count" radius={[2, 2, 0, 0]}>
                     {chartData.map((_entry, index) => (
@@ -591,28 +701,31 @@ export default function AdminDashboard() {
             <motion.div 
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="col-span-2 p-6 bg-[#000] border border-[#111] shadow-xl"
+              className={`col-span-2 p-6 border shadow-xl ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] font-black">Project Mix</h3>
-                <BarChart3 size={14} className="text-[#222]" />
+                <h3 className={`text-[10px] uppercase tracking-[0.2em] font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Project Mix</h3>
+                <BarChart3 size={14} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
               </div>
               <div className="flex flex-wrap gap-6">
                 {[
                   { label: 'E-commerce', color: 'bg-[#c5a059]' },
-                  { label: 'Business', color: 'bg-white' },
-                  { label: 'Portfolio', color: 'bg-[#333]' },
+                  { label: 'Business', color: theme === 'dark' ? 'bg-white' : 'bg-black' },
+                  { label: 'Portfolio', color: theme === 'dark' ? 'bg-[#333]' : 'bg-[#bbb]' },
                   { label: 'Booking', color: 'bg-[#666]' }
                 ].map((type) => {
-                  const count = leads.filter(l => (l.projectPurpose || []).includes(type.label) || (l.projectPurpose || []).includes(`${type.label} Website`)).length;
+                  const count = leads.filter(l => {
+                    const purposes = Array.isArray(l.projectPurpose) ? l.projectPurpose : [];
+                    return purposes.includes(type.label) || purposes.includes(`${type.label} Website`);
+                  }).length;
                   const percent = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
                   return (
                     <div key={type.label} className="flex flex-col gap-2">
                        <div className="flex items-center gap-2">
                          <div className={`w-1.5 h-1.5 rounded-full ${type.color}`} />
-                         <span className="text-[9px] uppercase tracking-widest text-[#555] font-bold">{type.label}</span>
+                         <span className={`text-[9px] uppercase tracking-widest font-bold ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>{type.label}</span>
                        </div>
-                       <p className="text-xl font-serif font-bold text-white leading-none">{percent}%</p>
+                       <p className={`text-xl font-serif font-bold leading-none ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{percent}%</p>
                     </div>
                   );
                 })}
@@ -622,15 +735,15 @@ export default function AdminDashboard() {
             <motion.div 
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="p-6 bg-[#000] border border-[#111] shadow-xl flex flex-col justify-between"
+              className={`p-6 border shadow-xl flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
-                <BarChart3 className="text-[#222]" size={16} />
-                <span className="text-[10px] uppercase tracking-widest text-[#444] font-black">Total</span>
+                <BarChart3 className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} size={16} />
+                <span className={`text-[10px] uppercase tracking-widest font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Total</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-4xl font-serif font-bold text-white tracking-tighter">{stats.total}</p>}
-                <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">Overall Activity</p>
+                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.total}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Overall Activity</p>
               </div>
             </motion.div>
 
@@ -638,15 +751,15 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className="p-6 bg-[#000] border border-[#111] shadow-xl border-l-[#c5a059] border-l-2 flex flex-col justify-between"
+              className={`p-6 border shadow-xl border-l-[#c5a059] border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
                 <RefreshCw className="text-[#c5a059]/30" size={16} />
                 <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-black">New</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-4xl font-serif font-bold text-white tracking-tighter">{stats.new}</p>}
-                <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">New Inquiries</p>
+                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.new}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>New Inquiries</p>
               </div>
             </motion.div>
 
@@ -654,15 +767,15 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="p-6 bg-[#000] border border-[#111] shadow-xl border-l-yellow-500/50 border-l-2 flex flex-col justify-between"
+              className={`p-6 border shadow-xl border-l-yellow-500/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
                 <Clock className="text-yellow-500/30" size={16} />
                 <span className="text-[10px] uppercase tracking-widest text-yellow-500 font-black">Pending</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-4xl font-serif font-bold text-white tracking-tighter">{stats.pending}</p>}
-                <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">Active Deals</p>
+                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.pending}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Active Deals</p>
               </div>
             </motion.div>
 
@@ -670,15 +783,15 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
-              className="p-6 bg-[#000] border border-[#111] shadow-xl border-l-green-500/50 border-l-2 flex flex-col justify-between"
+              className={`p-6 border shadow-xl border-l-green-500/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
                 <CheckCircle className="text-green-500/30" size={16} />
                 <span className="text-[10px] uppercase tracking-widest text-green-500 font-black">Solid</span>
               </div>
               <div>
-                {loading ? <Skeleton className="h-9 w-16 mb-2" /> : <p className="text-4xl font-serif font-bold text-white tracking-tighter">{stats.completed}</p>}
-                <p className="text-[9px] uppercase tracking-[0.2em] text-[#444] mt-2 font-bold whitespace-nowrap">Success Stories</p>
+                {loading ? <Skeleton className="h-9 w-16 mb-2" theme={theme} /> : <p className={`text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.completed}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Success Stories</p>
               </div>
             </motion.div>
           </div>
@@ -728,104 +841,78 @@ export default function AdminDashboard() {
           </AnimatePresence>
 
           <div className="relative w-full md:w-96 group">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#444] group-focus-within:text-[#c5a059] transition-colors" size={16} />
+            <Search className={`absolute left-3 top-1/2 -translate-y-1/2 transition-colors ${theme === 'dark' ? 'text-[#444] group-focus-within:text-[#c5a059]' : 'text-[#bbb] group-focus-within:text-[#c5a059]'}`} size={16} />
             <input 
               type="text" 
               placeholder="Search leads..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-[#111] border border-[#222] pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-[#c5a059] transition-colors text-white placeholder-[#333] italic font-light"
+              className={`w-full transition-all border pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-[#c5a059] placeholder-[#333] italic font-light ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white' : 'bg-white border-[#eee] text-black'}`}
             />
           </div>
           
-          <div className="flex flex-wrap items-center gap-4 text-sm w-full md:w-auto justify-between md:justify-end">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+            <div className="flex items-center gap-2 w-full xs:w-auto">
               <button 
                 onClick={handleExportCSV}
-                className="text-[10px] uppercase tracking-widest text-[#c5a059] hover:text-white transition-all border border-[#c5a059]/30 px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2"
+                className="flex-1 xs:flex-none text-[9px] md:text-[10px] uppercase tracking-widest text-[#c5a059] hover:text-white transition-all border border-[#c5a059]/30 px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2 justify-center"
               >
-                <Printer size={14} />
-                <span className="hidden xs:inline">Export</span>
+                <Printer size={12} />
+                <span>Export</span>
               </button>
               <button 
                 onClick={() => fetchLeads()}
-                className="text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2"
+                className="flex-1 xs:flex-none text-[9px] md:text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2 justify-center"
               >
                 <div className={loading ? "animate-spin" : ""}>
-                  <RefreshCw size={14} />
+                  <RefreshCw size={12} />
                 </div>
-                <span className="hidden xs:inline">Refresh</span>
+                <span>Sync</span>
               </button>
             </div>
             
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-2 w-full xs:w-auto">
               <div className="flex items-center gap-2">
-                <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em] hidden sm:inline">Status</label>
-                <div className="relative group">
+                <button 
+                  onClick={() => setStarredOnly(!starredOnly)}
+                  className={`flex items-center gap-2 px-3 md:px-4 py-2 border transition-all text-[10px] font-mono ${starredOnly ? 'bg-[#c5a059] border-[#c5a059] text-black' : (theme === 'dark' ? 'bg-[#111] border-[#222] text-[#666] hover:border-[#444]' : 'bg-white border-[#eee] text-[#999] hover:border-[#ddd]')}`}
+                >
+                  <Star size={10} fill={starredOnly ? "currentColor" : "none"} />
+                  <span>Starred</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 flex-grow xs:flex-grow-0">
+                <div className="relative group w-full">
                   <select 
                     value={statusFilter} 
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="appearance-none bg-[#111] border border-[#222] px-4 md:px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
+                    className={`w-full appearance-none transition-all border px-3 md:px-4 py-2 pr-10 focus:outline-none focus:border-[#c5a059] cursor-pointer rounded-none text-[10px] font-mono ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white hover:border-[#444]' : 'bg-white border-[#eee] text-black hover:border-[#ddd]'}`}
                   >
-                    <option value="all">All Status</option>
+                    <option value="all">Status</option>
                     <option value="new">New</option>
                     <option value="pending">Pending</option>
                     <option value="completed">Completed</option>
                     <option value="rejected">Rejected</option>
                   </select>
-                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
+                  <ChevronDown size={12} className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${theme === 'dark' ? 'text-[#444] group-hover:text-[#c5a059]' : 'text-[#bbb] group-hover:text-[#c5a059]'}`} />
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em] hidden sm:inline">Priority</label>
-                <div className="relative group">
+              <div className="flex items-center gap-2 flex-grow xs:flex-grow-0">
+                <div className="relative group w-full">
                   <select 
                     value={priorityFilter} 
                     onChange={(e) => setPriorityFilter(e.target.value)}
-                    className="appearance-none bg-[#111] border border-[#222] px-4 md:px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
+                    className={`w-full appearance-none transition-all border px-3 md:px-4 py-2 pr-10 focus:outline-none focus:border-[#c5a059] cursor-pointer rounded-none text-[10px] font-mono ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white hover:border-[#444]' : 'bg-white border-[#eee] text-black hover:border-[#ddd]'}`}
                   >
-                    <option value="all">All</option>
+                    <option value="all">Priority</option>
                     <option value="low">Low</option>
-                    <option value="med">Medium</option>
+                    <option value="med">Med</option>
                     <option value="high">High</option>
                     <option value="elite">Elite</option>
                   </select>
-                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em] hidden sm:inline">Sort</label>
-                <div className="relative group">
-                  <select 
-                    value={sortBy} 
-                    onChange={(e) => setSortBy(e.target.value)}
-                    className="appearance-none bg-[#111] border border-[#222] px-4 md:px-6 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
-                  >
-                    <option value="date-desc">Newest First</option>
-                    <option value="date-asc">Oldest First</option>
-                    <option value="budget-desc">Highest Budget</option>
-                    <option value="budget-asc">Lowest Budget</option>
-                    <option value="priority-desc">Urgent First</option>
-                  </select>
-                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
-                </div>
-              </div>
-
-              <div className="hidden sm:flex items-center gap-2">
-                <label className="text-[#555] text-[10px] uppercase font-bold tracking-[0.2em]">Rows</label>
-                <div className="relative group">
-                  <select 
-                    value={pageSize} 
-                    onChange={(e) => setPageSize(Number(e.target.value))}
-                    className="appearance-none bg-[#111] border border-[#222] px-4 py-2 pr-10 text-white focus:outline-none focus:border-[#c5a059] hover:border-[#444] transition-colors cursor-pointer rounded-none text-xs font-mono"
-                  >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#444] pointer-events-none group-hover:text-[#c5a059] transition-colors" />
+                  <ChevronDown size={12} className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${theme === 'dark' ? 'text-[#444] group-hover:text-[#c5a059]' : 'text-[#bbb] group-hover:text-[#c5a059]'}`} />
                 </div>
               </div>
             </div>
@@ -843,8 +930,8 @@ export default function AdminDashboard() {
             {loading ? (
               [...Array(3)].map((_, i) => (
                 <div key={i} className="p-4 space-y-3">
-                  <Skeleton className="h-4 w-1/2" />
-                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-4 w-1/2" theme={theme} />
+                  <Skeleton className="h-8 w-full" theme={theme} />
                 </div>
               ))
             ) : filteredLeads.length === 0 ? (
@@ -864,7 +951,12 @@ export default function AdminDashboard() {
                         {selectedIds.has(lead.id) && <CheckIcon size={10} className="text-black" />}
                       </div>
                       <div>
-                        <p className="text-sm font-bold text-white">{lead.fullName}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-white">{lead.fullName}</p>
+                          <button onClick={() => toggleStar(lead)} className="text-[#333] hover:text-[#c5a059] transition-colors">
+                            <Star size={14} fill={lead.isStarred ? "#c5a059" : "none"} className={lead.isStarred ? "text-[#c5a059]" : ""} />
+                          </button>
+                        </div>
                         <p className="text-[10px] text-[#555] uppercase tracking-widest">{lead.businessName || 'Independent'}</p>
                       </div>
                     </div>
@@ -874,7 +966,7 @@ export default function AdminDashboard() {
                   </div>
                   
                   <div className="flex items-center justify-between mt-4 pb-2 border-b border-[#111]/50">
-                    <p className="text-[10px] font-mono text-[#444]">{format(new Date(lead.createdAt), 'dd MMM yyyy')}</p>
+                    <p className="text-[10px] font-mono text-[#444]">{lead.createdAt ? format(new Date(lead.createdAt), 'dd MMM yyyy') : '--'}</p>
                     <p className={`text-[10px] font-black uppercase tracking-widest ${getPriority(lead.budget).color}`}>
                       {getPriority(lead.budget).label}
                     </p>
@@ -916,12 +1008,12 @@ export default function AdminDashboard() {
               {loading ? (
                 [...Array(pageSize)].map((_, i) => (
                   <tr key={i} className="border-b border-[#0a0a0a]">
-                    <td className="p-4"><Skeleton className="h-4 w-20" /></td>
-                    <td className="p-4"><Skeleton className="h-4 w-32" /></td>
-                    <td className="p-4"><Skeleton className="h-4 w-24" /></td>
-                    <td className="p-4"><Skeleton className="h-4 w-40" /></td>
-                    <td className="p-4"><Skeleton className="h-5 w-16" /></td>
-                    <td className="p-4 text-right"><Skeleton className="h-5 w-5 ml-auto" /></td>
+                    <td className="p-4"><Skeleton className="h-4 w-20" theme={theme} /></td>
+                    <td className="p-4"><Skeleton className="h-4 w-32" theme={theme} /></td>
+                    <td className="p-4"><Skeleton className="h-4 w-24" theme={theme} /></td>
+                    <td className="p-4"><Skeleton className="h-4 w-40" theme={theme} /></td>
+                    <td className="p-4"><Skeleton className="h-5 w-16" theme={theme} /></td>
+                    <td className="p-4 text-right"><Skeleton className="h-5 w-5 ml-auto" theme={theme} /></td>
                   </tr>
                 ))
               ) : filteredLeads.length === 0 ? (
@@ -948,7 +1040,29 @@ export default function AdminDashboard() {
                     <td className="p-4 text-xs font-mono text-[#555]">
                       {lead.createdAt ? format(new Date(lead.createdAt), 'dd.MM.yyyy') : '--'}
                     </td>
-                    <td className="p-4 text-sm font-medium text-[#e0e0e0] group-hover:text-[#c5a059] transition-colors">{lead.fullName}</td>
+                    <td className="p-4">
+                      <div className="flex items-center gap-3 group/name">
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleStar(lead);
+                          }}
+                          className={`${lead.isStarred ? 'text-[#c5a059]' : 'text-[#222] group-hover:text-[#444]'} transition-all`}
+                        >
+                          <Star size={16} fill={lead.isStarred ? "currentColor" : "none"} />
+                        </button>
+                        <span className="text-sm font-medium text-[#e0e0e0] group-hover:text-[#c5a059] transition-colors">{lead.fullName}</span>
+                      </div>
+                      {lead.tags && lead.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1 ml-7">
+                          {lead.tags.map((tag: string) => (
+                            <span key={tag} className="text-[7px] uppercase tracking-tighter px-1 border border-[#111] text-[#444]">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
                     <td className="p-4 text-sm text-[#888] italic font-light">{lead.businessName || '-'}</td>
                     <td className="p-4 text-sm text-[#666] font-light">
                       <div className="flex items-center gap-2 group/email">
@@ -1019,19 +1133,19 @@ export default function AdminDashboard() {
 
         {/* Pagination Controls */}
         <div className="flex items-center justify-between mt-6">
-          <span className="text-[#666] text-sm">Page {page} of {Math.max(1, totalPages)} ({totalLeads} total leads)</span>
+          <span className={`text-sm transition-colors ${theme === 'dark' ? 'text-[#666]' : 'text-[#999]'}`}>Page {page} of {Math.max(1, totalPages)} ({totalLeads} total leads)</span>
           <div className="flex gap-2">
             <button 
               onClick={fetchPrevPage}
               disabled={page === 1 || loading}
-              className="p-2 border border-[#222] bg-[#111] hover:bg-[#222] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              className={`p-2 border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${theme === 'dark' ? 'border-[#222] bg-[#111] hover:bg-[#222] text-white' : 'border-[#eee] bg-white hover:bg-[#fafafa] text-black'}`}
             >
               <ChevronLeft size={16} />
             </button>
             <button 
               onClick={fetchNextPage}
               disabled={!hasNext || loading}
-              className="p-2 border border-[#222] bg-[#111] hover:bg-[#222] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              className={`p-2 border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${theme === 'dark' ? 'border-[#222] bg-[#111] hover:bg-[#222] text-white' : 'border-[#eee] bg-white hover:bg-[#fafafa] text-black'}`}
             >
               <ChevronRight size={16} />
             </button>
@@ -1048,49 +1162,97 @@ export default function AdminDashboard() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedLead(null)}
-              className="absolute inset-0 bg-black/90 backdrop-blur-md"
+              className={`absolute inset-0 backdrop-blur-md ${theme === 'dark' ? 'bg-black/90' : 'bg-white/90'}`}
             />
             <motion.div 
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative bg-[#050505] border border-[#111] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_40px_80px_rgba(0,0,0,1)] rounded-sm overflow-hidden print-container"
+              className={`relative border w-full max-w-4xl max-h-[90vh] flex flex-col rounded-sm overflow-hidden print-container shadow-[0_40px_80px_rgba(0,0,0,0.5)] ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}
               ref={printRef}
             >
-              <div className="p-4 md:p-8 border-b border-[#111] flex justify-between items-start bg-[#000]">
+              <div className={`p-4 md:p-8 border-b transition-colors flex justify-between items-start ${theme === 'dark' ? 'border-[#111] bg-[#000]' : 'border-[#eee] bg-[#fcfcfc]'}`}>
                 <div className="max-w-[70%]">
-                  <h2 className="text-xl md:text-3xl font-serif font-bold text-white tracking-tight leading-tight mb-1 md:mb-2 truncate">{selectedLead.fullName}</h2>
+                  <div className="flex items-center gap-3">
+                    <h2 className={`text-xl md:text-3xl font-serif font-bold tracking-tight leading-tight truncate ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{selectedLead.fullName}</h2>
+                    <button 
+                      onClick={() => toggleStar(selectedLead)}
+                      className={`transition-all ${selectedLead.isStarred ? 'text-[#c5a059]' : 'text-[#444] hover:text-[#c5a059]'}`}
+                      title={selectedLead.isStarred ? "Unstar" : "Star"}
+                    >
+                      <Star size={24} fill={selectedLead.isStarred ? "currentColor" : "none"} className="md:w-7 md:h-7" />
+                    </button>
+                  </div>
                   <p className="text-[#c5a059] text-[9px] md:text-[10px] uppercase tracking-[0.2em] md:tracking-[0.3em] font-black truncate">{selectedLead.businessName || 'Independent Client'}</p>
                 </div>
                 <div className="flex gap-1 md:gap-2 no-print">
                   <button 
                     onClick={handlePrint}
-                    className="p-2 md:p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
+                    className={`p-2 md:p-3 transition-all border hover:text-[#c5a059] hover:border-[#c5a059]/30 ${theme === 'dark' ? 'text-[#444] bg-[#080808] border-[#111]' : 'text-[#bbb] bg-white border-[#eee]'}`}
                     title="Print Inquiry"
                   >
                     <Printer size={16} className="md:w-[18px] md:h-[18px]" />
                   </button>
                   <button 
-                    onClick={handleReplyEmail}
-                    className="p-2 md:p-3 text-[#444] hover:text-[#c5a059] transition-all bg-[#080808] border border-[#111] hover:border-[#c5a059]/30"
+                    onClick={() => handleReplyEmail()}
+                    className={`p-2 md:p-3 transition-all border hover:text-[#c5a059] hover:border-[#c5a059]/30 ${theme === 'dark' ? 'text-[#444] bg-[#080808] border-[#111]' : 'text-[#bbb] bg-white border-[#eee]'}`}
                     title="Reply via Email"
                   >
                     <Mail size={16} className="md:w-[18px] md:h-[18px]" />
                   </button>
                   <button 
                     onClick={() => setSelectedLead(null)}
-                    className="p-2 md:p-3 text-[#444] hover:text-white transition-all bg-[#080808] border border-[#111] hover:border-[#333]"
+                    className={`p-2 md:p-3 transition-all border ${theme === 'dark' ? 'text-[#444] bg-[#080808] border-[#111] hover:text-white hover:border-[#333]' : 'text-[#bbb] bg-white border-[#eee] hover:text-black hover:border-black/20'}`}
                   >
                     <X size={18} className="md:w-5 md:h-5" />
                   </button>
                 </div>
               </div>
               
-              <div className="p-4 md:p-8 overflow-y-auto w-full custom-scrollbar">
+              <div className={`p-4 md:p-8 overflow-y-auto w-full custom-scrollbar transition-colors ${theme === 'dark' ? 'bg-[#050505]' : 'bg-white'}`}>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12">
                   <div className="space-y-10">
+                    <section>
+                      <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black border-b pb-2 ${theme === 'dark' ? 'text-[#444] border-[#111]' : 'text-[#bbb] border-[#eee]'}`}>Inquiry Tags</h3>
+                      <div className="space-y-4 no-print">
+                        <div className="flex flex-wrap gap-2">
+                          {selectedLead.tags?.map((tag: string) => (
+                            <div key={tag} className="flex items-center gap-1 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[#c5a059] px-2 py-1 text-[9px] uppercase tracking-widest font-bold group">
+                              <span>{tag}</span>
+                              <button onClick={() => handleRemoveTag(tag)} className="opacity-50 hover:opacity-100"><X size={10} /></button>
+                            </div>
+                          ))}
+                          {(!selectedLead.tags || selectedLead.tags.length === 0) && (
+                            <p className="text-[10px] text-[#444] italic">No custom tags assigned</p>
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          <div className="relative flex-1">
+                            <Tag size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#333]" />
+                            <input 
+                              type="text" 
+                              value={newTag}
+                              onChange={(e) => setNewTag(e.target.value)}
+                              onKeyDown={(e) => e.key === 'Enter' && handleAddTag()}
+                              placeholder="New tag..."
+                              className={`w-full border pl-9 pr-4 py-2 text-[10px] uppercase tracking-widest focus:outline-none focus:border-[#c5a059] ${theme === 'dark' ? 'bg-[#0a0a0a] border-[#111] text-white' : 'bg-white border-[#eee] text-black'}`}
+                            />
+                          </div>
+                          <button 
+                            onClick={handleAddTag}
+                            className="px-3 py-2 bg-[#c5a059] text-black text-[10px] uppercase font-black hover:bg-white transition-all shadow-md flex items-center justify-center"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      </div>
+                      <div className="hidden print:block">
+                        <p className="text-sm font-medium">{selectedLead.tags?.join(', ')}</p>
+                      </div>
+                    </section>
+
                     <section className="no-print">
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Status</h3>
+                      <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black border-b pb-2 ${theme === 'dark' ? 'text-[#444] border-[#111]' : 'text-[#bbb] border-[#eee]'}`}>Status</h3>
                       <div className="flex flex-col gap-3">
                          <div className={`p-4 border text-center transition-all ${getStatusColor(selectedLead.status || 'new')}`}>
                            <p className="text-[10px] uppercase tracking-[0.3em] font-black">{selectedLead.status || 'New Inquiry'}</p>
@@ -1126,7 +1288,7 @@ export default function AdminDashboard() {
                            {(selectedLead.status === 'completed' || selectedLead.status === 'rejected') && (
                              <button 
                                onClick={() => updateLeadStatus(selectedLead.id, 'new')}
-                               className="w-full px-4 py-2 bg-[#111] border border-[#222] text-[#666] text-[9px] uppercase font-bold tracking-widest hover:text-white transition-all"
+                               className={`w-full px-4 py-2 border text-[9px] uppercase font-bold tracking-widest transition-all ${theme === 'dark' ? 'bg-[#111] border-[#222] text-[#666] hover:text-white' : 'bg-[#fafafa] border-[#eee] text-[#999] hover:text-black'}`}
                              >
                                Move back to Inquiry
                              </button>
@@ -1136,38 +1298,38 @@ export default function AdminDashboard() {
                     </section>
 
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Communication</h3>
+                      <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black border-b pb-2 ${theme === 'dark' ? 'text-[#444] border-[#111]' : 'text-[#bbb] border-[#eee]'}`}>Communication</h3>
                       <div className="space-y-4">
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Email Address</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-1 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Email Address</p>
                           <div className="flex items-center gap-2 group/email cursor-pointer" onClick={() => copyToClipboard(selectedLead.email)}>
-                            <p className="text-sm text-[#e0e0e0] font-mono group-hover/email:text-[#c5a059] transition-colors">{selectedLead.email}</p>
-                            <span className="text-[8px] text-[#444] uppercase tracking-tighter opacity-0 group-hover/email:opacity-100 transition-opacity">Copy</span>
+                            <p className={`text-sm font-mono transition-colors ${theme === 'dark' ? 'text-[#e0e0e0] group-hover/email:text-[#c5a059]' : 'text-[#1a1a1a] group-hover/email:text-[#c5a059]'}`}>{selectedLead.email}</p>
+                            <span className={`text-[8px] uppercase tracking-tighter opacity-0 group-hover/email:opacity-100 transition-opacity ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Copy</span>
                           </div>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Phone Number</p>
-                          <p className="text-sm text-[#e0e0e0] cursor-pointer hover:text-[#c5a059] transition-colors" onClick={() => copyToClipboard(`${selectedLead.countryCode} ${selectedLead.phoneNumber}`)}>{selectedLead.countryCode} {selectedLead.phoneNumber}</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-1 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Phone Number</p>
+                          <p className={`text-sm transition-colors hover:text-[#c5a059] ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`} onClick={() => copyToClipboard(`${selectedLead.countryCode} ${selectedLead.phoneNumber}`)}>{selectedLead.countryCode} {selectedLead.phoneNumber}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Preferred Method</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-1 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Preferred Method</p>
                           <p className="text-sm text-[#c5a059] font-medium uppercase tracking-wider">{selectedLead.preferredContactMethod}</p>
                         </div>
                       </div>
                     </section>
 
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Project Terms</h3>
+                      <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black border-b pb-2 ${theme === 'dark' ? 'text-[#444] border-[#111]' : 'text-[#bbb] border-[#eee]'}`}>Project Terms</h3>
                       <div className="space-y-4">
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Budget Range</p>
-                          <p className="text-sm text-white font-serif">{selectedLead.budget}</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-1 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Budget Range</p>
+                          <p className={`text-sm font-serif ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{selectedLead.budget}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-1">Launch Date</p>
-                          <p className="text-sm text-white">{selectedLead.launchDate}</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-1 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Launch Date</p>
+                          <p className={`text-sm ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{selectedLead.launchDate}</p>
                         </div>
-                        <div className={`p-4 ${selectedLead.agreeDeposit ? 'bg-[#c5a059]/5 border border-[#c5a059]/20' : 'bg-red-500/5 border border-red-500/20'}`}>
+                        <div className={`p-4 ${selectedLead.agreeDeposit ? (theme === 'dark' ? 'bg-[#c5a059]/5 border border-[#c5a059]/20' : 'bg-[#c5a059]/10 border border-[#c5a059]/30') : 'bg-red-500/5 border border-red-500/20'}`}>
                           <p className={`text-[10px] uppercase tracking-widest font-bold ${selectedLead.agreeDeposit ? 'text-[#c5a059]' : 'text-red-500'}`}>
                             {selectedLead.agreeDeposit ? "Deposit Agreed ✓" : "Deposit Not Agreed ✗"}
                           </p>
@@ -1178,36 +1340,36 @@ export default function AdminDashboard() {
 
                   <div className="md:col-span-2 space-y-10">
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Business Overview</h3>
+                      <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black border-b pb-2 ${theme === 'dark' ? 'text-[#444] border-[#111]' : 'text-[#bbb] border-[#eee]'}`}>Business Overview</h3>
                       <div className="space-y-6">
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-black italic">What they do</p>
-                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-medium">{selectedLead.whatDoesBusinessDo}</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-2 font-black italic ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>What they do</p>
+                          <p className={`text-sm leading-relaxed font-medium ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`}>{selectedLead.whatDoesBusinessDo}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-black italic">Target Audience</p>
-                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-medium">{selectedLead.targetAudience}</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-2 font-black italic ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Target Audience</p>
+                          <p className={`text-sm leading-relaxed font-medium ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`}>{selectedLead.targetAudience}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-2 font-black italic">Unique Value Proposition</p>
-                          <p className="text-sm text-[#e0e0e0] leading-relaxed font-medium">{selectedLead.uniqueAboutBusiness}</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-2 font-black italic ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Unique Value Proposition</p>
+                          <p className={`text-sm leading-relaxed font-medium ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`}>{selectedLead.uniqueAboutBusiness}</p>
                         </div>
                       </div>
                     </section>
 
                     <section>
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black border-b border-[#111] pb-2">Requirements & Assets</h3>
+                      <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black border-b pb-2 ${theme === 'dark' ? 'text-[#444] border-[#111]' : 'text-[#bbb] border-[#eee]'}`}>Requirements & Assets</h3>
                       <div className="grid grid-cols-2 gap-8">
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-3">Project Features</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-3 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Project Features</p>
                           <div className="flex flex-wrap gap-2">
                             {selectedLead.projectFeatures?.map((f: string) => (
-                              <span key={f} className="px-2 py-1 bg-[#111] border border-[#222] text-[9px] uppercase tracking-widest text-[#888]">{f}</span>
+                              <span key={f} className={`px-2 py-1 border text-[9px] uppercase tracking-widest transition-all ${theme === 'dark' ? 'bg-[#111] border-[#222] text-[#888]' : 'bg-[#fafafa] border-[#eee] text-[#999]'}`}>{f}</span>
                             ))}
                           </div>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-3">Style Preferences</p>
+                          <p className={`text-[10px] uppercase tracking-widest mb-3 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Style Preferences</p>
                           <div className="flex flex-wrap gap-2">
                             {selectedLead.stylePreferences?.map((s: string) => (
                               <span key={s} className="px-2 py-1 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[9px] uppercase tracking-widest text-[#c5a059]">{s}</span>
@@ -1217,15 +1379,15 @@ export default function AdminDashboard() {
                       </div>
                       
                       {selectedLead.logoFile && (
-                        <div className="mt-8 pt-8 border-t border-[#111]">
-                          <p className="text-[10px] uppercase tracking-widest text-[#666] mb-4">Branding Asset</p>
+                        <div className={`mt-8 pt-8 border-t ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}>
+                          <p className={`text-[10px] uppercase tracking-widest mb-4 ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Branding Asset</p>
                           <div className="flex items-center gap-6">
                             {selectedLead.logoFile.startsWith('data:image/') ? (
-                              <div className="p-4 bg-[#111] border border-[#222] inline-block">
+                              <div className={`p-4 border inline-block ${theme === 'dark' ? 'bg-[#111] border-[#222]' : 'bg-[#fafafa] border-[#eee]'}`}>
                                 <img src={selectedLead.logoFile} alt="Logo asset" className="max-h-32 opacity-80 hover:opacity-100 transition-opacity" />
                               </div>
                             ) : (
-                              <div className="p-6 bg-[#111] border border-[#222] text-center w-full">
+                              <div className={`p-6 border text-center w-full ${theme === 'dark' ? 'bg-[#111] border-[#222]' : 'bg-[#fafafa] border-[#eee]'}`}>
                                 <a 
                                   href={selectedLead.logoFile} 
                                   download={selectedLead.logoFileName || 'asset'} 
@@ -1240,14 +1402,14 @@ export default function AdminDashboard() {
                       )}
                     </section>
 
-                    <section className="no-print mt-10 pt-10 border-t border-[#111]">
-                      <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] mb-4 font-black">Internal Admin Notes</h3>
+                    <section className={`no-print mt-10 pt-10 border-t ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}>
+                      <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Internal Admin Notes</h3>
                       <div className="space-y-4">
                         <textarea 
                           value={internalNotes}
                           onChange={(e) => setInternalNotes(e.target.value)}
                           placeholder="Write sensitive internal details, estimates, or status log here..."
-                          className="w-full bg-[#0a0a0a] border border-[#111] p-4 text-sm text-[#e0e0e0] min-h-[150px] focus:outline-none focus:border-[#c5a059]/50 transition-colors placeholder-[#333] font-light"
+                          className={`w-full border p-4 text-sm min-h-[150px] focus:outline-none focus:border-[#c5a059]/50 transition-colors placeholder-[#333] font-light ${theme === 'dark' ? 'bg-[#0a0a0a] border-[#111] text-[#e0e0e0]' : 'bg-[#fafafa] border-[#eee] text-[#1a1a1a]'}`}
                         />
                         <button 
                           onClick={saveInternalNotes}
@@ -1264,26 +1426,26 @@ export default function AdminDashboard() {
                       </div>
                     </section>
 
-                    <section className="mt-10 pt-10 border-t border-[#111] no-print">
+                    <section className={`mt-10 pt-10 border-t no-print ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}>
                       <div className="flex justify-between items-center mb-6">
-                        <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#444] font-black">Activity History</h3>
-                        <Clock size={14} className="text-[#222]" />
+                        <h3 className={`text-[10px] uppercase tracking-[0.2em] font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Activity History</h3>
+                        <Clock size={14} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
                       </div>
                       <div className="space-y-4">
                         {selectedLead.activities && selectedLead.activities.length > 0 ? (
                           selectedLead.activities.map((activity: any, i: number) => (
                             <div key={i} className="flex gap-4 items-start">
-                              <div className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#333] flex-shrink-0" />
+                              <div className={`mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0 ${theme === 'dark' ? 'bg-[#333]' : 'bg-[#eee]'}`} />
                               <div>
-                                <p className="text-[11px] text-[#e0e0e0] font-medium">{activity.action}</p>
-                                <p className="text-[9px] text-[#555] uppercase tracking-widest mt-0.5">
+                                <p className={`text-[11px] font-medium ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`}>{activity.action}</p>
+                                <p className={`text-[9px] uppercase tracking-widest mt-0.5 ${theme === 'dark' ? 'text-[#555]' : 'text-[#bbb]'}`}>
                                   {activity.actor} — {format(new Date(activity.timestamp), 'MMM dd, HH:mm')}
                                 </p>
                               </div>
                             </div>
                           ))
                         ) : (
-                          <div className="flex items-center gap-3 text-[#333] italic py-4">
+                          <div className={`flex items-center gap-3 italic py-4 ${theme === 'dark' ? 'text-[#333]' : 'text-[#eee]'}`}>
                             <AlertCircle size={14} />
                             <p className="text-[10px] uppercase tracking-[0.2em]">No history recorded yet</p>
                           </div>

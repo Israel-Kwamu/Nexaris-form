@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Sun, Moon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
@@ -40,6 +40,15 @@ export default function LeadForm() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    return (localStorage.getItem('userTheme') as 'dark' | 'light') || 'dark';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('userTheme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
   const resetForm = () => {
     if (window.confirm("Are you sure you want to reset the form? All entered data will be lost.")) {
@@ -144,10 +153,15 @@ export default function LeadForm() {
   }
 
   const handleCheckboxChange = (value: string, field: string) => {
-      setFormData(prev => ({
-          ...prev,
-          [field]: prev[field].includes(value) ? prev[field].filter((item: string) => item !== value) : [...prev[field], value]
-      }));
+      setFormData(prev => {
+          const currentValues = Array.isArray(prev[field]) ? prev[field] : [];
+          return {
+              ...prev,
+              [field]: currentValues.includes(value) 
+                  ? currentValues.filter((item: string) => item !== value) 
+                  : [...currentValues, value]
+          };
+      });
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -197,17 +211,17 @@ export default function LeadForm() {
 
   if (submitted) {
     return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#000]">
+        <div className={`min-h-screen flex items-center justify-center p-6 transition-colors duration-500 ${theme === 'dark' ? 'bg-[#000]' : 'bg-[#fafafa]'}`}>
             <motion.div 
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="bg-[#050505] p-12 text-center max-w-lg w-full border border-[#111] shadow-[0_30px_60px_rgba(0,0,0,1)]"
+                className={`p-12 text-center max-w-lg w-full border shadow-[0_30px_60px_rgba(0,0,0,0.5)] transition-colors ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
                 <div className="w-20 h-20 bg-[#c5a059]/10 rounded-full flex items-center justify-center mx-auto mb-8">
                   <CheckCircle2 className="w-10 h-10 text-[#c5a059]" />
                 </div>
-                <h2 className="text-4xl font-serif font-bold text-white mb-4 tracking-tight">Received.</h2>
-                <p className="text-[#888] font-medium leading-relaxed mb-8">Thank you for your interest. We'll review your project details and reach out via your preferred contact method shortly.</p>
+                <h2 className={`text-4xl font-serif font-bold mb-4 tracking-tight ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Received.</h2>
+                <p className={`font-medium leading-relaxed mb-8 ${theme === 'dark' ? 'text-[#888]' : 'text-[#666]'}`}>Thank you for your interest. We'll review your project details and reach out via your preferred contact method shortly.</p>
                 
                 <div className="flex flex-col items-center gap-6">
                   <button
@@ -237,7 +251,7 @@ export default function LeadForm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#000] text-[#e0e0e0] font-sans flex flex-col md:flex-row relative selection:bg-[#c5a059] selection:text-black">
+    <div className={`min-h-screen transition-colors duration-500 font-sans flex flex-col md:flex-row relative selection:bg-[#c5a059] selection:text-black ${theme === 'dark' ? 'bg-[#000] text-[#e0e0e0]' : 'bg-[#fff] text-[#1a1a1a]'}`}>
       {/* Auto-save Toast */}
       <AnimatePresence>
         {showSaveToast && (
@@ -245,16 +259,16 @@ export default function LeadForm() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="fixed bottom-10 left-10 z-50 flex items-center gap-3 bg-[#050505] border border-[#111] px-4 py-2 shadow-2xl"
+            className={`fixed bottom-10 left-10 z-50 flex items-center gap-3 border px-4 py-2 shadow-2xl ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}
           >
             <div className="w-1.5 h-1.5 rounded-full bg-[#c5a059] animate-pulse" />
-            <span className="text-[10px] uppercase tracking-[0.2em] text-[#444] font-black">Draft Synchronized</span>
+            <span className={`text-[10px] uppercase tracking-[0.2em] font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Draft Synchronized</span>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Global Progress Bar */}
-      <div className="absolute top-0 left-0 w-full h-[2px] bg-[#111] z-50">
+      <div className={`absolute top-0 left-0 w-full h-[2px] z-50 ${theme === 'dark' ? 'bg-[#111]' : 'bg-[#eee]'}`}>
         <motion.div 
           className="h-full bg-[#c5a059]"
           initial={{ width: '20%' }}
@@ -264,19 +278,28 @@ export default function LeadForm() {
       </div>
 
       {/* Left Sidebar */}
-      <div className="w-full md:w-5/12 lg:w-4/12 bg-[#050505] p-10 md:p-12 lg:p-16 flex flex-col justify-center md:justify-between border-b md:border-b-0 md:border-r border-[#111] md:h-screen md:sticky md:top-0">
-        <div className="mb-8 md:mb-0">
-          <h1 className="text-4xl md:text-5xl font-serif font-bold text-white mb-6 tracking-tight leading-tight">Project<br/>Inquiry.</h1>
-          <p className="text-sm text-[#888] font-medium leading-relaxed max-w-xs">We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
+      <div className={`w-full md:w-5/12 lg:w-4/12 p-10 md:p-12 lg:p-16 flex flex-col justify-center md:items-start md:justify-between border-b md:border-b-0 md:border-r transition-colors duration-500 md:h-screen md:sticky md:top-0 ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-[#fcfcfa] border-[#eee]'}`}>
+        <div className="mb-8 md:mb-0 w-full">
+          <div className="flex justify-between items-start mb-6">
+            <h1 className={`text-4xl md:text-5xl font-serif font-bold mb-0 tracking-tight leading-tight ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Project<br/>Inquiry.</h1>
+            <button 
+              onClick={toggleTheme}
+              className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'border-[#eee] text-[#999] hover:text-[#c5a059] hover:border-[#c5a059]/50'}`}
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+            >
+              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+          </div>
+          <p className={`text-sm font-medium leading-relaxed max-w-xs ${theme === 'dark' ? 'text-[#888]' : 'text-[#666]'}`}>We partner with visionary brands to create digital experiences that leave a lasting impression.</p>
           <div className="mt-6 flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-            <span className="text-[9px] uppercase tracking-widest text-[#444] font-black">Your progress is automatically saved</span>
+            <span className={`text-[9px] uppercase tracking-widest font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Your progress is automatically saved</span>
           </div>
         </div>
         
-        <div className="hidden md:block">
+        <div className="hidden md:block w-full">
           <div className="flex items-center gap-6 mb-10">
-            <div className="h-[1px] bg-[#222] flex-1"></div>
+            <div className={`h-[1px] flex-1 ${theme === 'dark' ? 'bg-[#222]' : 'bg-[#eee]'}`}></div>
             <span className="text-[#c5a059] font-mono text-sm tracking-widest">{String(step).padStart(2, '0')} / 05</span>
           </div>
           <div className="flex flex-col gap-4">
@@ -292,7 +315,7 @@ export default function LeadForm() {
                 >
                   {/* Vertical connector */}
                   {i < 4 && (
-                    <div className="absolute left-[3.5px] top-4 bottom-[-16px] w-[1px] bg-[#111]">
+                    <div className={`absolute left-[3.5px] top-4 bottom-[-16px] w-[1px] ${theme === 'dark' ? 'bg-[#111]' : 'bg-[#eee]'}`}>
                       {isPast && (
                         <motion.div 
                           initial={{ height: 0 }}
@@ -305,7 +328,7 @@ export default function LeadForm() {
                   
                   {/* Dot */}
                   <div className={`absolute left-0 top-1.5 w-2 h-2 rounded-full border transition-all duration-500
-                    ${isActive ? 'bg-[#c5a059] border-[#c5a059] scale-125' : isPast ? 'bg-[#c5a059]/40 border-[#c5a059]/40' : 'bg-transparent border-[#222]'}`} 
+                    ${isActive ? 'bg-[#c5a059] border-[#c5a059] scale-125' : isPast ? 'bg-[#c5a059]/40 border-[#c5a059]/40' : (theme === 'dark' ? 'bg-transparent border-[#222]' : 'bg-transparent border-[#eee]')}`} 
                   />
                   
                   <button
@@ -313,7 +336,7 @@ export default function LeadForm() {
                     disabled={!isPast && !isActive}
                     onClick={() => isPast && setStep(stepNum)}
                     className={`block text-[10px] uppercase tracking-[0.2em] font-black text-left transition-all duration-500
-                      ${isActive ? 'text-[#e0e0e0]' : isPast ? 'text-[#666] hover:text-[#c5a059]' : 'text-[#333]'}`}
+                      ${isActive ? (theme === 'dark' ? 'text-[#e0e0e0]' : 'text-black') : isPast ? (theme === 'dark' ? 'text-[#666] hover:text-[#c5a059]' : 'text-[#999] hover:text-[#c5a059]') : (theme === 'dark' ? 'text-[#333]' : 'text-[#ddd]')}`}
                   >
                     {label}
                   </button>
@@ -331,22 +354,22 @@ export default function LeadForm() {
             })}
           </div>
           
-          <div className="mt-20 pt-10 border-t border-[#111]">
-             <p className="text-[9px] uppercase tracking-[0.2em] text-[#333] font-black mb-1">Estimated Time</p>
-             <p className="text-[11px] text-[#555] font-medium italic">~3 minutes to complete</p>
+          <div className={`mt-20 pt-10 border-t ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}>
+             <p className={`text-[9px] uppercase tracking-[0.2em] font-black mb-1 ${theme === 'dark' ? 'text-[#333]' : 'text-[#bbb]'}`}>Estimated Time</p>
+             <p className={`text-[11px] font-medium italic ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>~3 minutes to complete</p>
           </div>
         </div>
       </div>
 
       {/* Right Form Area */}
-      <div className="w-full md:w-7/12 lg:w-8/12 p-6 sm:p-12 md:p-16 lg:p-24 xl:px-32 flex-1 relative bg-[#000]">
+      <div className={`w-full md:w-7/12 lg:w-8/12 p-6 sm:p-12 md:p-16 lg:p-24 xl:px-32 flex-1 relative transition-colors duration-500 ${theme === 'dark' ? 'bg-[#000]' : 'bg-[#fff]'}`}>
         <div className="max-w-xl mx-auto w-full">
           {/* Mobile Step Indicator */}
           <div className="md:hidden flex items-center justify-between mb-12">
               <span className="text-[#c5a059] font-mono text-xs tracking-widest">STEP {String(step).padStart(2, '0')} OF 05</span>
               <div className="flex gap-2">
                 {[1, 2, 3, 4, 5].map(i => (
-                   <div key={i} className={`h-0.5 w-6 transition-colors duration-500 ${step === i ? 'bg-[#c5a059]' : 'bg-[#222]'}`}></div>
+                   <div key={i} className={`h-0.5 w-6 transition-colors duration-500 ${step === i ? 'bg-[#c5a059]' : (theme === 'dark' ? 'bg-[#222]' : 'bg-[#eee]')}`}></div>
                 ))}
               </div>
           </div>
@@ -371,16 +394,17 @@ export default function LeadForm() {
               >
                 {step === 1 && (
                   <div>
-                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">01. Client Information</h2>
-                    <InputField label="Full Name" name="fullName" value={formData.fullName} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.fullName && !formData.fullName.trim() ? "Full name is required" : ""} required />
-                    <InputField label="Business Name" name="businessName" value={formData.businessName} onChange={handleChange} onBlur={handleBlur} />
-                    <InputField label="Email Address" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.email ? (!formData.email.trim() ? "Email is required" : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email) ? "Please enter a valid email address" : "")) : ""} type="email" required />
+                    <h2 className={`text-xl font-serif font-bold mb-10 tracking-wide ${theme === 'dark' ? 'text-white' : 'text-black'}`}>01. Client Information</h2>
+                    <InputField label="Full Name" name="fullName" value={formData.fullName} onChange={handleChange} onBlur={handleBlur} theme={theme} errorMessage={touched.fullName && !formData.fullName.trim() ? "Full name is required" : ""} required />
+                    <InputField label="Business Name" name="businessName" value={formData.businessName} onChange={handleChange} onBlur={handleBlur} theme={theme} />
+                    <InputField label="Email Address" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} theme={theme} errorMessage={touched.email ? (!formData.email.trim() ? "Email is required" : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email) ? "Please enter a valid email address" : "")) : ""} type="email" required />
                     <PhoneField 
                       label="Phone Number" 
                       name="phoneNumber" 
                       value={formData.phoneNumber} 
                       onChange={handleChange} 
                       onBlur={handleBlur} 
+                      theme={theme}
                       errorMessage={touched.phoneNumber ? (!formData.phoneNumber.trim() ? "Phone number is required" : (!/^\?*[0-9\-\s()]{7,20}$/.test(formData.phoneNumber) ? "Please enter a valid phone number" : "")) : ""}
                       countryCode={formData.countryCode}
                       onCountryCodeChange={(code) => setFormData((prev: any) => ({ ...prev, countryCode: code }))}
@@ -390,6 +414,7 @@ export default function LeadForm() {
                       name="preferredContactMethod"
                       value={formData.preferredContactMethod}
                       options={['Email', 'WhatsApp', 'Phone Call']}
+                      theme={theme}
                       onChange={(val) => setFormData((prev: any) => ({ ...prev, preferredContactMethod: val }))}
                       onBlur={() => setTouched((prev: any) => ({ ...prev, preferredContactMethod: true }))}
                       errorMessage={touched.preferredContactMethod && !formData.preferredContactMethod ? "Please select a preferred contact method" : ""}
@@ -400,20 +425,20 @@ export default function LeadForm() {
                 
                 {step === 2 && (
                   <div>
-                      <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">02. Business Overview</h2>
-                      <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.whatDoesBusinessDo && !formData.whatDoesBusinessDo.trim() ? "This field is required" : ""} maxLength={500} />
-                      <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.describeProducts && !formData.describeProducts.trim() ? "This field is required" : ""} maxLength={500} />
-                      <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} onBlur={handleBlur} maxLength={300} />
-                      <TextAreaField label="What makes your business unique?" name="uniqueAboutBusiness" value={formData.uniqueAboutBusiness} onChange={handleChange} onBlur={handleBlur} maxLength={300} />
+                      <h2 className={`text-xl font-serif font-bold mb-10 tracking-wide ${theme === 'dark' ? 'text-white' : 'text-black'}`}>02. Business Overview</h2>
+                      <TextAreaField label="What does your business do?" name="whatDoesBusinessDo" value={formData.whatDoesBusinessDo} onChange={handleChange} onBlur={handleBlur} theme={theme} errorMessage={touched.whatDoesBusinessDo && !formData.whatDoesBusinessDo.trim() ? "This field is required" : ""} maxLength={500} />
+                      <TextAreaField label="Describe your products/services" name="describeProducts" value={formData.describeProducts} onChange={handleChange} onBlur={handleBlur} theme={theme} errorMessage={touched.describeProducts && !formData.describeProducts.trim() ? "This field is required" : ""} maxLength={500} />
+                      <TextAreaField label="Who is your target audience?" name="targetAudience" value={formData.targetAudience} onChange={handleChange} onBlur={handleBlur} theme={theme} maxLength={300} />
+                      <TextAreaField label="What makes your business unique?" name="uniqueAboutBusiness" value={formData.uniqueAboutBusiness} onChange={handleChange} onBlur={handleBlur} theme={theme} maxLength={300} />
                   </div>
                 )}
 
                 {step === 3 && (
                   <div>
-                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">03. Scope & Features</h2>
+                    <h2 className={`text-xl font-serif font-bold mb-10 tracking-wide ${theme === 'dark' ? 'text-white' : 'text-black'}`}>03. Scope & Features</h2>
                     
                     <div className="mb-10">
-                      <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-6 transition-colors ${touched.projectPurpose && formData.projectPurpose.length === 0 ? 'text-red-500' : 'text-[#666]'}`}>Main Purpose of the Website</label>
+                      <label className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-6 transition-colors ${touched.projectPurpose && formData.projectPurpose.length === 0 ? 'text-red-500' : (theme === 'dark' ? 'text-[#666]' : 'text-[#999]')}`}>Main Purpose of the Website</label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {['Business Website', 'E-commerce Store', 'Portfolio', 'Booking Website'].map(p => {
                           const selected = formData.projectPurpose.includes(p);
@@ -422,10 +447,10 @@ export default function LeadForm() {
                               key={p} 
                               onClick={() => handleCheckboxChange(p, 'projectPurpose')}
                               className={`p-5 border cursor-pointer transition-all duration-300 flex items-start justify-between group
-                                ${selected ? 'border-[#c5a059] bg-[#c5a059]/5' : 'border-[#222] hover:border-[#444] bg-transparent'}`}
+                                ${selected ? 'border-[#c5a059] bg-[#c5a059]/5' : (theme === 'dark' ? 'border-[#222] hover:border-[#444] bg-transparent' : 'border-[#eee] hover:border-[#ddd] bg-transparent')}`}
                             >
-                              <span className={`text-sm font-bold ${selected ? 'text-[#c5a059]' : 'text-[#a0a0a0] group-hover:text-white'}`}>{p}</span>
-                              <div className={`w-4 h-4 mt-0.5 border flex items-center justify-center transition-colors ${selected ? 'border-[#c5a059] bg-[#c5a059]' : 'border-[#444]'}`}>
+                              <span className={`text-sm font-bold ${selected ? 'text-[#c5a059]' : (theme === 'dark' ? 'text-[#a0a0a0] group-hover:text-white' : 'text-[#666] group-hover:text-black')}`}>{p}</span>
+                              <div className={`w-4 h-4 mt-0.5 border flex items-center justify-center transition-colors ${selected ? 'border-[#c5a059] bg-[#c5a059]' : (theme === 'dark' ? 'border-[#444]' : 'border-[#ddd]')}`}>
                                 {selected && <CheckCircle2 size={12} className="text-black" />}
                               </div>
                             </div>
@@ -447,6 +472,7 @@ export default function LeadForm() {
                       label="Required Features"
                       options={['Contact Form', 'Online Payments', 'Shopping Cart', 'Product Uploads', 'Booking System', 'WhatsApp Chat', 'User Login', 'Blog Section', 'Testimonials', 'Gallery', 'SEO Setup', 'Admin Dashboard']}
                       selected={formData.projectFeatures}
+                      theme={theme}
                       onChange={(selected) => setFormData((prev: any) => ({ ...prev, projectFeatures: selected }))}
                     />
                   </div>
@@ -454,11 +480,12 @@ export default function LeadForm() {
 
                 {step === 4 && (
                   <div>
-                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">04. Design & Technicals</h2>
+                    <h2 className={`text-xl font-serif font-bold mb-10 tracking-wide ${theme === 'dark' ? 'text-white' : 'text-black'}`}>04. Design & Technicals</h2>
                     <SelectField
                       label="Do you already have a logo?"
                       name="hasLogo"
                       value={formData.hasLogo}
+                      theme={theme}
                       options={['Yes, I have one', 'No, I need one', 'I have one, but need a redesign']}
                       onChange={(val) => setFormData((prev: any) => ({ ...prev, hasLogo: val }))}
                       onBlur={() => setTouched((prev: any) => ({ ...prev, hasLogo: true }))}
@@ -476,6 +503,7 @@ export default function LeadForm() {
                           label="Upload your logo"
                           value={formData.logoFile}
                           fileName={formData.logoFileName}
+                          theme={theme}
                           onChange={(base64, name) => {
                             setFormData((prev: any) => ({ ...prev, logoFile: base64, logoFileName: name }));
                             setTouched((prev: any) => ({ ...prev, logoFile: true }));
@@ -489,12 +517,14 @@ export default function LeadForm() {
                       label="Preferred colors & style"
                       options={['Modern', 'Minimal', 'Luxury', 'Bold', 'Corporate', 'Creative', 'Dark Theme', 'Light Theme', 'Typography preferences', 'Color palette ideas', 'Layout examples']}
                       selected={formData.stylePreferences}
+                      theme={theme}
                       onChange={(selected) => setFormData((prev: any) => ({ ...prev, stylePreferences: selected }))}
                     />
                     <SelectField
                       label="Content needs?"
                       name="contentNeeds"
                       value={formData.contentNeeds}
+                      theme={theme}
                       options={['I will provide all content', 'I need help with copywriting/images']}
                       onChange={(val) => setFormData((prev: any) => ({ ...prev, contentNeeds: val }))}
                       onBlur={() => setTouched((prev: any) => ({ ...prev, contentNeeds: true }))}
@@ -506,11 +536,12 @@ export default function LeadForm() {
 
                 {step === 5 && (
                   <div>
-                    <h2 className="text-xl font-serif font-bold text-white mb-10 tracking-wide">05. Budget & Agreement</h2>
+                    <h2 className={`text-xl font-serif font-bold mb-10 tracking-wide ${theme === 'dark' ? 'text-white' : 'text-black'}`}>05. Budget & Agreement</h2>
                     <SelectField
                       label="Estimated Budget"
                       name="budget"
                       value={formData.budget}
+                      theme={theme}
                       options={['₦100k – ₦300k', '₦300k – ₦700k', '₦700k – ₦1.5M', '₦1.5M+', 'Flexible']}
                       onChange={(val) => {
                         setFormData((prev: any) => ({ ...prev, budget: val }));
@@ -524,6 +555,7 @@ export default function LeadForm() {
                       label="Project Readiness"
                       name="projectReadiness"
                       value={formData.projectReadiness}
+                      theme={theme}
                       options={['Ready to start immediately', 'Planning for the future', 'Just scouting prices']}
                       onChange={(val) => {
                         setFormData((prev: any) => ({ ...prev, projectReadiness: val }));
@@ -533,22 +565,22 @@ export default function LeadForm() {
                       placeholder="Select project readiness..."
                     />
                     
-                    <InputField type="date" label="Desired launch date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} errorMessage={touched.launchDate && !formData.launchDate ? 'Desired launch date is required' : ''} />
+                    <InputField type="date" label="Desired launch date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} theme={theme} errorMessage={touched.launchDate && !formData.launchDate ? 'Desired launch date is required' : ''} />
 
                     <div 
                       className={`mt-10 p-6 border cursor-pointer transition-all duration-300 flex items-start gap-4 group 
-                        ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]/5' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'border-red-500 bg-transparent' : 'border-[#222] hover:border-[#444] bg-transparent'}`}
+                        ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]/5' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'border-red-500 bg-transparent' : (theme === 'dark' ? 'border-[#222] hover:border-[#444] bg-transparent' : 'border-[#eee] hover:border-[#ddd] bg-transparent')}`}
                       onClick={() => {
                         setFormData((prev: any) => ({ ...prev, agreeDeposit: !prev.agreeDeposit }));
                         setTouched((prev: any) => ({ ...prev, agreeDeposit: true }));
                       }}
                     >
                         <div className={`w-5 h-5 mt-0.5 border flex-shrink-0 flex items-center justify-center transition-colors 
-                          ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'border-red-500' : 'border-[#555]'}`}>
+                          ${formData.agreeDeposit ? 'border-[#c5a059] bg-[#c5a059]' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'border-red-500' : (theme === 'dark' ? 'border-[#555]' : 'border-[#ddd]')}`}>
                           {formData.agreeDeposit && <CheckCircle2 size={12} className="text-black" />}
                         </div>
                         <div>
-                          <p className={`text-sm font-light leading-relaxed ${formData.agreeDeposit ? 'text-[#c5a059]' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'text-red-500' : 'text-[#a0a0a0] group-hover:text-white'}`}>
+                          <p className={`text-sm font-light leading-relaxed ${formData.agreeDeposit ? 'text-[#c5a059]' : (touched.agreeDeposit && !formData.agreeDeposit) ? 'text-red-500' : (theme === 'dark' ? 'text-[#a0a0a0] group-hover:text-white' : 'text-[#666] group-hover:text-black')}`}>
                             I understand that projects require an upfront deposit before development begins.
                           </p>
                         </div>
@@ -572,7 +604,7 @@ export default function LeadForm() {
                 <button 
                   type="button" 
                   onClick={handleBack} 
-                  className={`text-[10px] uppercase tracking-[0.2em] text-[#444] hover:text-[#c5a059] transition-all flex items-center gap-3 py-3 group ${step === 1 ? 'opacity-0 pointer-events-none' : ''}`}
+                  className={`text-[10px] uppercase tracking-[0.2em] transition-all flex items-center gap-3 py-3 group ${step === 1 ? 'opacity-0 pointer-events-none' : ''} ${theme === 'dark' ? 'text-[#444] hover:text-[#c5a059]' : 'text-[#bbb] hover:text-[#c5a059]'}`}
                 >
                   <ArrowLeft size={14} className="group-hover:-translate-x-1 transition-transform" /> Back
                 </button>
@@ -580,7 +612,7 @@ export default function LeadForm() {
                 <button 
                   type="button" 
                   onClick={resetForm}
-                  className="text-[10px] uppercase tracking-[0.2em] text-[#444] hover:text-red-500 transition-all py-3 border-b border-transparent hover:border-red-500/30"
+                  className={`text-[10px] uppercase tracking-[0.2em] transition-all py-3 border-b border-transparent hover:border-red-500/30 ${theme === 'dark' ? 'text-[#444] hover:text-red-500' : 'text-[#bbb] hover:text-red-500'}`}
                 >
                   Restart Inquiry
                 </button>
@@ -590,7 +622,7 @@ export default function LeadForm() {
                 <button 
                   type="button" 
                   onClick={handleNext} 
-                  className="w-full sm:w-auto px-10 py-5 bg-white text-black text-[10px] uppercase tracking-[0.3em] font-black hover:bg-[#c5a059] transition-all flex items-center justify-center gap-4 shadow-xl hover:shadow-[0_10px_30px_rgba(197,160,89,0.3)] group"
+                  className={`w-full sm:w-auto px-10 py-5 text-[10px] uppercase tracking-[0.3em] font-black transition-all flex items-center justify-center gap-4 shadow-xl hover:shadow-[0_10px_30px_rgba(197,160,89,0.3)] group ${theme === 'dark' ? 'bg-white text-black hover:bg-[#c5a059]' : 'bg-black text-white hover:bg-[#c5a059]'}`}
                 >
                   Next Step <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                 </button>
@@ -598,7 +630,7 @@ export default function LeadForm() {
                 <button 
                   type="submit" 
                   disabled={isSubmitting}
-                  className="w-full sm:w-auto px-10 py-5 bg-[#c5a059] text-black text-[10px] uppercase tracking-[0.3em] font-black hover:bg-white disabled:opacity-50 disabled:hover:bg-[#c5a059] disabled:cursor-not-allowed transition-all flex items-center justify-center gap-4 shadow-xl group"
+                  className={`w-full sm:w-auto px-10 py-5 text-[10px] uppercase tracking-[0.3em] font-black disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-4 shadow-xl group ${theme === 'dark' ? 'bg-[#c5a059] text-black hover:bg-white disabled:hover:bg-[#c5a059]' : 'bg-[#c5a059] text-black hover:bg-black hover:text-white disabled:hover:bg-[#c5a059]'}`}
                 >
                   {isSubmitting ? 'Processing...' : 'Secure My Inquiry'} <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                 </button>
