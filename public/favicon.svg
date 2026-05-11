@@ -1,13 +1,4 @@
-<svg width="46" height="46" viewBox="0 0 46 46" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <path d="M23 4L40.32 14V34L23 44L5.68 34V14L23 4Z" stroke="url(#hexGradient)" stroke-width="3.5" stroke-linejoin="round"/>
-  <line x1="23" y1="23" x2="23" y2="12" stroke="#444" stroke-width="3" stroke-linecap="round" />
-  <line x1="23" y1="23" x2="13" y2="29" stroke="#444" stroke-width="3" stroke-linecap="round" />
-  <line x1="23" y1="23" x2="33" y2="29" stroke="#00ff9d" stroke-width="3" stroke-linecap="round" />
-  <circle cx="23" cy="23" r="4" fill="#00ff9d" />
-  <defs>
-    <linearGradient id="hexGradient" x1="23" y1="4" x2="23" y2="44" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ffffff" />
-      <stop offset="1" stop-color="#333333" />
-    </linearGradient>
-  </defs>
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="32" height="32" rx="6" fill="#000000"/>
+  <path d="M9 8L23 24M23 8L9 24" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

@@ -118,6 +118,9 @@ export default function AdminDashboard() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         navigate('/admin/login');
+      } else if (!user.emailVerified) {
+        await signOut(auth);
+        navigate('/admin/login');
       } else {
         // Verify admin status
         const adminRef = doc(db, 'admins', user.email || '');

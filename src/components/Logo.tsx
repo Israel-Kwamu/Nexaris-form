@@ -10,48 +10,36 @@ export const Logo: React.FC<LogoProps> = ({ className = '', theme = 'dark', show
   const isLight = theme === 'light';
 
   return (
-    <div className={`flex items-center gap-4 transition-all duration-300 ${isLight ? 'bg-black px-4 py-2 rounded-lg' : ''} ${className}`}>
-      <div className="relative group flex-shrink-0">
-        <svg width="46" height="46" viewBox="0 0 46 46" fill="none" xmlns="http://www.w3.org/2000/svg" className="transition-all duration-700 group-hover:scale-110">
-          {/* Hexagonal Outer Frame */}
-          <path 
-            d="M23 4L40.32 14V34L23 44L5.68 34V14L23 4Z" 
-            stroke="url(#hexGradientDark)" 
-            strokeWidth="3.5" 
-            strokeLinejoin="round"
-            className="filter drop-shadow-sm"
-          />
-          
-          {/* Internal Structure Paths */}
-          <line x1="23" y1="23" x2="23" y2="12" stroke="#444" strokeWidth="3" strokeLinecap="round" />
-          <line x1="23" y1="23" x2="13" y2="29" stroke="#444" strokeWidth="3" strokeLinecap="round" />
-          
-          {/* The Glowing Green Component */}
-          <line x1="23" y1="23" x2="33" y2="29" stroke="#00ff9d" strokeWidth="3" strokeLinecap="round" className="drop-shadow-[0_0_10px_rgba(0,255,157,0.7)]" />
-          
-          {/* Center Nexus / Core */}
-          <circle cx="23" cy="23" r="4" fill="#00ff9d" className="drop-shadow-[0_0_12px_rgba(0,255,157,0.9)]" />
-
-          <defs>
-            <linearGradient id="hexGradientDark" x1="23" y1="4" x2="23" y2="44" gradientUnits="userSpaceOnUse">
-              <stop stopColor="white" stopOpacity="0.9" />
-              <stop offset="1" stopColor="#333333" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <div className="absolute inset-0 bg-[#00ff9d]/5 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
-      </div>
-
-      {showText && (
-        <div className="flex flex-col">
-          <h1 className="text-2xl font-sans font-black tracking-tight leading-none text-white">
-            Nexaris
-          </h1>
-          <p className="text-[10px] uppercase tracking-[0.5em] mt-2 font-bold leading-none text-[#666]">
-            LABS
-          </p>
+    <div className={`flex items-center transition-all duration-300 ${className}`}>
+      <div className="relative flex flex-col items-center">
+        {/* Main Logo Text Layer */}
+        <div className="flex items-center relative">
+          {showText && (
+            <span className={`text-4xl font-light tracking-[0.2em] ${isLight ? 'text-black' : 'text-white'}`}>
+              NE
+            </span>
+          )}
+          <div className={`relative flex items-center justify-center ${showText ? 'mx-[-0.1em]' : ''}`}>
+             <span className={`${showText ? 'text-6xl pt-1' : 'text-7xl'} font-extralight ${isLight ? 'text-black' : 'text-white'} leading-none select-none`}>
+               X
+             </span>
+          </div>
+          {showText && (
+            <span className={`text-4xl font-light tracking-[0.2em] ${isLight ? 'text-black' : 'text-white'} ml-[-0.1em]`}>
+              ARIS
+            </span>
+          )}
         </div>
-      )}
+        
+        {/* Tagline Layer */}
+        {showText && (
+          <div className="mt-[-0.6rem] w-full flex justify-center">
+            <span className={`text-[11px] font-medium tracking-[0.85em] ${isLight ? 'text-black/50' : 'text-white/50'} translate-x-[0.4em] select-none`}>
+              LABS
+            </span>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
