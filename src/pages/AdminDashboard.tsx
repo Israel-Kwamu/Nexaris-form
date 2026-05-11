@@ -77,6 +77,10 @@ export default function AdminDashboard() {
   const [newTag, setNewTag] = useState('');
   const [starredOnly, setStarredOnly] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [admins, setAdmins] = useState<any[]>([]);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [isAddingAdmin, setIsAddingAdmin] = useState(false);
   const [totalPages, setTotalPages] = useState(1);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     return (localStorage.getItem('adminTheme') as 'dark' | 'light') || 'dark';
@@ -93,6 +97,12 @@ export default function AdminDashboard() {
   const printRef = useRef<HTMLDivElement>(null);
 
   const [error, setError] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const navigate = useNavigate();
 
@@ -339,16 +349,19 @@ export default function AdminDashboard() {
     if (!confirmDelete) return;
     
     setIsBatchProcessing(true);
+    const idsToDelete = Array.from(selectedIds);
     try {
       const batch = writeBatch(db);
-      for (const id of Array.from(selectedIds)) {
+      for (const id of idsToDelete) {
         batch.delete(doc(db, 'leads', id as string));
       }
       await batch.commit();
+      
+      // Update local state by removing deleted IDs
+      setLeads(prev => prev.filter(l => !idsToDelete.includes(l.id)));
       setSelectedIds(new Set());
-      setLeads(prev => prev.filter(l => !selectedIds.has(l.id)));
       fetchStats();
-      alert(`Deleted ${selectedIds.size} inquiries.`);
+      alert(`Deleted ${idsToDelete.length} inquiries.`);
     } catch (err: any) {
       console.error("Batch delete failed", err);
       alert("Batch delete failed: " + (err.message || "Insufficient permissions"));
@@ -585,6 +598,64 @@ export default function AdminDashboard() {
     }
   };
 
+  const fetchAdmins = async () => {
+    try {
+      const q = query(collection(db, 'admins'));
+      const snap = await getDocs(q);
+      setAdmins(snap.docs.map(d => ({ email: d.id, ...d.data() })));
+    } catch (err) {
+      console.error("Failed to fetch admins", err);
+    }
+  };
+
+  const handleAddAdmin = async () => {
+    if (!newAdminEmail.trim() || !newAdminEmail.includes('@')) {
+      alert("Please enter a valid email address.");
+      return;
+    }
+    
+    setIsAddingAdmin(true);
+    try {
+      const email = newAdminEmail.trim().toLowerCase();
+      // Ensure we use the email as the document ID for the security rules to work
+      await writeBatch(db).set(doc(db, 'admins', email), {
+        addedAt: serverTimestamp(),
+        addedBy: auth.currentUser?.email,
+        role: 'admin'
+      }).commit();
+      
+      setNewAdminEmail('');
+      fetchAdmins();
+      alert(`Success! ${email} has been added as an admin. IMPORTANT: They must verify their email address before they can log in.`);
+    } catch (err: any) {
+      console.error("Failed to add admin", err);
+      alert("Failed to add admin: " + (err.message || "Insufficient permissions"));
+    } finally {
+      setIsAddingAdmin(false);
+    }
+  };
+
+  const handleRemoveAdmin = async (email: string) => {
+    if (email === 'kwamuisrael@gmail.com') {
+      alert("The primary owner cannot be removed.");
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to remove ${email} from the admin team?`)) return;
+    
+    try {
+      await deleteDoc(doc(db, 'admins', email));
+      fetchAdmins();
+    } catch (err: any) {
+      alert("Failed to remove: " + err.message);
+    }
+  };
+
+  useEffect(() => {
+    if (showTeamModal) {
+      fetchAdmins();
+    }
+  }, [showTeamModal]);
+
   const handleAddTag = async () => {
     if (!selectedLead || !newTag.trim()) return;
     const tag = newTag.trim();
@@ -704,6 +775,12 @@ export default function AdminDashboard() {
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <button 
+              onClick={() => setShowTeamModal(true)}
+              className={`hidden sm:flex items-center gap-2 text-[10px] uppercase tracking-widest font-black transition-all border px-4 py-2 ${theme === 'dark' ? 'text-[#666] border-[#222] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'text-[#999] border-[#eee] hover:text-[#c5a059] hover:border-[#c5a059]/30'}`}
+            >
+              Team
+            </button>
+            <button 
               onClick={toggleTheme}
               className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059]' : 'border-[#eee] text-[#999] hover:text-[#c5a059]'}`}
             >
@@ -732,7 +809,7 @@ export default function AdminDashboard() {
           <div className="flex items-center gap-4 w-full md:w-auto">
              <div className={`flex-1 md:flex-none border p-4 flex flex-col items-center md:items-end ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
                 <span className={`text-[8px] uppercase tracking-widest font-bold mb-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>System Clock</span>
-                <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{format(new Date(), 'HH:mm:ss')}</span>
+                <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{format(currentTime, 'HH:mm:ss')}</span>
              </div>
              <div className={`flex-1 md:flex-none border p-4 flex flex-col items-center md:items-end ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
                 <span className={`text-[8px] uppercase tracking-widest font-bold mb-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Region</span>
@@ -810,7 +887,7 @@ export default function AdminDashboard() {
                 <h3 className={`text-[10px] uppercase tracking-[0.2em] font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Project Mix</h3>
                 <BarChart3 size={14} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
               </div>
-              <div className="flex flex-wrap gap-6">
+              <div className="flex flex-wrap gap-4 sm:gap-6">
                 {[
                   { label: 'E-commerce', color: 'bg-[#c5a059]' },
                   { label: 'Business', color: theme === 'dark' ? 'bg-white' : 'bg-black' },
@@ -1255,6 +1332,97 @@ export default function AdminDashboard() {
           </div>
         </div>
       </main>
+
+      {/* Team Management Modal */}
+      <AnimatePresence>
+        {showTeamModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowTeamModal(false)}
+              className={`absolute inset-0 backdrop-blur-md ${theme === 'dark' ? 'bg-black/90' : 'bg-white/90'}`}
+            />
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className={`relative border w-full max-w-lg flex flex-col rounded-sm overflow-hidden shadow-2xl ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}
+            >
+              <div className={`p-6 border-b flex justify-between items-center ${theme === 'dark' ? 'border-[#111] bg-[#000]' : 'border-[#eee] bg-[#fafafa]'}`}>
+                <div>
+                  <h2 className={`text-xl font-serif font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Team Management</h2>
+                  <p className={`text-[9px] uppercase tracking-widest mt-1 font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Authorized Administrators</p>
+                </div>
+                <button onClick={() => setShowTeamModal(false)} className={`${theme === 'dark' ? 'text-[#444] hover:text-white' : 'text-[#999] hover:text-black'}`}>
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="p-6">
+                <div className="mb-8">
+                  <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Add New Admin</h3>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#333]" />
+                      <input 
+                        type="email" 
+                        value={newAdminEmail}
+                        onChange={(e) => setNewAdminEmail(e.target.value)}
+                        placeholder="admin@nexarislabs.com"
+                        className={`w-full border pl-10 pr-4 py-3 text-xs focus:outline-none focus:border-[#c5a059] ${theme === 'dark' ? 'bg-[#0a0a0a] border-[#111] text-white' : 'bg-white border-[#eee] text-black'}`}
+                      />
+                    </div>
+                    <button 
+                      onClick={handleAddAdmin}
+                      disabled={isAddingAdmin}
+                      className="px-6 py-3 bg-[#c5a059] text-black text-[10px] uppercase font-black hover:bg-white transition-all disabled:opacity-50"
+                    >
+                      {isAddingAdmin ? 'Adding...' : 'Authorize'}
+                    </button>
+                  </div>
+                  <p className="mt-3 text-[9px] text-[#c5a059] italic font-medium leading-relaxed">
+                    * New admins must verify their email address in their inbox before they can gain access.
+                  </p>
+                </div>
+
+                <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Active Team</h3>
+                <div className={`border divide-y ${theme === 'dark' ? 'border-[#111] divide-[#111]' : 'border-[#eee] divide-[#eee]'}`}>
+                  {admins.length === 0 ? (
+                    <div className="p-10 text-center text-[#333] italic text-xs">Loading team members...</div>
+                  ) : (
+                    admins.map((admin) => (
+                      <div key={admin.email} className={`p-4 flex items-center justify-between group ${theme === 'dark' ? 'hover:bg-[#080808]' : 'hover:bg-[#fafafa]'}`}>
+                        <div className="flex items-center gap-3">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black ${theme === 'dark' ? 'bg-[#111] text-[#444]' : 'bg-[#eee] text-[#999]'}`}>
+                            {admin.email[0].toUpperCase()}
+                          </div>
+                          <div>
+                            <p className={`text-xs font-bold ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-[#1a1a1a]'}`}>{admin.email}</p>
+                            <p className="text-[9px] uppercase tracking-tighter text-[#444]">
+                              {admin.email === 'kwamuisrael@gmail.com' ? 'Super Admin / Owner' : 'Administrator'}
+                            </p>
+                          </div>
+                        </div>
+                        {admin.email !== 'kwamuisrael@gmail.com' && (
+                          <button 
+                            onClick={() => handleRemoveAdmin(admin.email)}
+                            className="md:opacity-0 group-hover:opacity-100 p-2 text-red-500/50 hover:text-red-500 transition-all"
+                            title="Revoke Access"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Lead Detail Modal */}
       <AnimatePresence>

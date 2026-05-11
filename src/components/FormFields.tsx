@@ -451,7 +451,19 @@ export const FileUploadField: React.FC<{
            <div className="flex flex-col items-center">
               <CheckCircle2 size={24} className="text-[#c5a059] mb-2" />
               <span className={`text-sm font-light text-center break-all ${theme === 'dark' ? 'text-[#e0e0e0]' : 'text-black'}`}>{fileName || 'File uploaded'}</span>
-              <span className={`text-xs mt-1 hover:text-[#c5a059] ${theme === 'dark' ? 'text-[#666]' : 'text-[#999]'}`}>Click or drag to replace</span>
+              <div className="flex gap-4 mt-2">
+                <span className={`text-[9px] uppercase tracking-widest hover:text-[#c5a059] font-bold ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Click to Replace</span>
+                <button 
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChange('', '');
+                  }}
+                  className="text-red-500/60 hover:text-red-500 text-[9px] uppercase tracking-widest font-black"
+                >
+                  Remove Asset
+                </button>
+              </div>
            </div>
         ) : (
            <div className="flex flex-col items-center">
