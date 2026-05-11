@@ -48,9 +48,37 @@ enum OperationType {
   WRITE = 'write',
 }
 
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  }
+}
+
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo = {
+  const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo: auth.currentUser?.providerData?.map(provider => ({
+        providerId: provider.providerId,
+        email: provider.email,
+      })) || []
+    },
     operationType,
     path
   };
@@ -162,6 +190,7 @@ export default function AdminDashboard() {
     } catch (err: any) {
       console.error("Failed to fetch stats", err);
       setError("Failed to sync statistics. Check your connection or permissions.");
+      handleFirestoreError(err, OperationType.GET, 'leads');
     }
   };
 
@@ -209,6 +238,7 @@ export default function AdminDashboard() {
     } catch (err: any) {
       console.error(err);
       setError(err.message || "Failed to fetch leads.");
+      handleFirestoreError(err, OperationType.LIST, path);
     } finally {
       setLoading(false);
     }
@@ -804,7 +834,7 @@ export default function AdminDashboard() {
         <header className="flex flex-col md:flex-row items-center justify-between mb-12 gap-8">
           <div className="text-center md:text-left">
             <div className="flex items-center gap-4 mb-2 justify-center md:justify-start">
-               <h1 className={`text-4xl md:text-5xl font-serif font-black tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Nexaris HQ.</h1>
+               <h1 className={`text-4xl md:text-5xl font-light tracking-[0.2em] ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Nexaris HQ.</h1>
                <div className="px-2 py-0.5 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[#c5a059] text-[8px] uppercase tracking-widest font-black self-start mt-1">Admin HQ</div>
             </div>
             <p className={`text-[9px] uppercase tracking-[0.4em] font-black italic ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Operating as {auth.currentUser?.email || 'Authorized User'}</p>

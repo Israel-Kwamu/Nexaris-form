@@ -7,6 +7,53 @@ import { InputField } from '../components/FormFields';
 import { Sun, Moon } from 'lucide-react';
 import { Logo } from '../components/Logo';
 
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  }
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo: auth.currentUser?.providerData?.map(provider => ({
+        providerId: provider.providerId,
+        email: provider.email,
+      })) || []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
 export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,7 +73,13 @@ export default function AdminLogin() {
   const verifyAdminAndNavigate = async (user: User) => {
     // Check if user is in authorized admins collection
     const adminRef = doc(db, 'admins', user.email || '');
-    const adminSnap = await getDoc(adminRef);
+    let adminSnap;
+    try {
+      adminSnap = await getDoc(adminRef);
+    } catch (e) {
+      handleFirestoreError(e, OperationType.GET, `admins/${user.email}`);
+      return;
+    }
 
     if (adminSnap.exists() || user.email === 'kwamuisrael@gmail.com') {
       if (!user.emailVerified) {
@@ -52,7 +105,7 @@ export default function AdminLogin() {
           });
         } catch (e) {
           console.error("Failed to bootstrap admin", e);
-          // Continue anyway because rules allow it by email
+          handleFirestoreError(e, OperationType.CREATE, `admins/${user.email}`);
         }
       }
       navigate('/admin');

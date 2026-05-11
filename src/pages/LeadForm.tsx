@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { InputField, TextAreaField, MultiSelect, SelectField, FileUploadField, PhoneField } from '../components/FormFields';
 import { Logo } from '../components/Logo';
 import { db } from '../lib/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, doc, getDocFromCache } from 'firebase/firestore';
 
 enum OperationType {
   CREATE = 'create',
@@ -16,9 +16,34 @@ enum OperationType {
   WRITE = 'write',
 }
 
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  }
+}
+
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo = {
+  const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: null, // LeadForm is public
+      email: null,
+      emailVerified: null,
+      isAnonymous: null,
+      tenantId: null,
+      providerInfo: []
+    },
     operationType,
     path
   };
@@ -62,6 +87,19 @@ export default function LeadForm() {
   };
 
   useEffect(() => {
+    // Validate connection to Firestore
+    const testConnection = async () => {
+      try {
+        await getDocFromCache(doc(db, 'test', 'connection'));
+      } catch (error) {
+        // Just a connectivity probe, failure is expected if cache is empty but we check for offline
+        if(error instanceof Error && error.message.includes('the client is offline')) {
+          console.error("Please check your Firebase configuration or internet connection.");
+        }
+      }
+    };
+    testConnection();
+
     const savedData = localStorage.getItem('leadFormData');
     const savedStep = localStorage.getItem('leadFormStep');
     if (savedData) {
@@ -194,8 +232,13 @@ export default function LeadForm() {
     } catch (error: any) {
       console.error('Submission error:', error);
       setSubmitError(error.message || "An unexpected error occurred. Please try again.");
-      // We don't call handleFirestoreError here to avoid breaking the UI flow, 
-      // but we log it for the developer.
+      
+      // Mandatory JSON format for the system
+      try {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      } catch (jsonErr) {
+        // We already set local state, but system might need this
+      }
     } finally {
       setIsSubmitting(false);
     }
