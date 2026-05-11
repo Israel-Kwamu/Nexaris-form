@@ -72,14 +72,19 @@ export default function LeadForm() {
       try {
         localStorage.setItem('leadFormData', JSON.stringify(formData));
         localStorage.setItem('leadFormStep', step.toString());
+        
+        // Show subtle save indicator
+        setShowSaveToast(true);
+        const timer = setTimeout(() => setShowSaveToast(false), 2000);
+        return () => clearTimeout(timer);
       } catch (e) {
-        // Silently fail if localStorage quota exceeded, but don't crash
         console.warn('LocalStorage quota exceeded, progress may not be saved.', e);
       }
     }
   }, [formData, step, submitted]);
 
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [showSaveToast, setShowSaveToast] = useState(false);
 
   const validateStep = (currentStep: number) => {
     switch (currentStep) {
@@ -233,6 +238,21 @@ export default function LeadForm() {
 
   return (
     <div className="min-h-screen bg-[#000] text-[#e0e0e0] font-sans flex flex-col md:flex-row relative selection:bg-[#c5a059] selection:text-black">
+      {/* Auto-save Toast */}
+      <AnimatePresence>
+        {showSaveToast && (
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="fixed bottom-10 left-10 z-50 flex items-center gap-3 bg-[#050505] border border-[#111] px-4 py-2 shadow-2xl"
+          >
+            <div className="w-1.5 h-1.5 rounded-full bg-[#c5a059] animate-pulse" />
+            <span className="text-[10px] uppercase tracking-[0.2em] text-[#444] font-black">Draft Synchronized</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Global Progress Bar */}
       <div className="absolute top-0 left-0 w-full h-[2px] bg-[#111] z-50">
         <motion.div 
@@ -259,13 +279,61 @@ export default function LeadForm() {
             <div className="h-[1px] bg-[#222] flex-1"></div>
             <span className="text-[#c5a059] font-mono text-sm tracking-widest">{String(step).padStart(2, '0')} / 05</span>
           </div>
-          <div className="flex flex-col gap-5 border-l border-[#222] ml-1">
-            {['Client Info', 'Business Overview', 'Scope & Features', 'Design & Tech', 'Budget & Timeline'].map((s, i) => (
-              <div key={i} className={`text-[10px] uppercase tracking-[0.2em] transition-all duration-500 flex items-center ${step === i + 1 ? 'text-[#e0e0e0]' : 'text-[#444]'}`}>
-                 <div className={`w-8 h-[1px] mr-4 transition-all duration-500 ${step === i + 1 ? 'bg-[#c5a059]' : 'bg-transparent'}`}></div>
-                 {s}
-              </div>
-            ))}
+          <div className="flex flex-col gap-4">
+            {['Client Info', 'Business Overview', 'Scope & Features', 'Design & Tech', 'Project Terms'].map((label, i) => {
+              const stepNum = i + 1;
+              const isActive = step === stepNum;
+              const isPast = step > stepNum;
+              
+              return (
+                <div 
+                  key={i} 
+                  className={`relative pl-8 transition-all duration-500 group ${isActive ? 'translate-x-2' : ''}`}
+                >
+                  {/* Vertical connector */}
+                  {i < 4 && (
+                    <div className="absolute left-[3.5px] top-4 bottom-[-16px] w-[1px] bg-[#111]">
+                      {isPast && (
+                        <motion.div 
+                          initial={{ height: 0 }}
+                          animate={{ height: '100%' }}
+                          className="w-full bg-[#c5a059]/30"
+                        />
+                      )}
+                    </div>
+                  )}
+                  
+                  {/* Dot */}
+                  <div className={`absolute left-0 top-1.5 w-2 h-2 rounded-full border transition-all duration-500
+                    ${isActive ? 'bg-[#c5a059] border-[#c5a059] scale-125' : isPast ? 'bg-[#c5a059]/40 border-[#c5a059]/40' : 'bg-transparent border-[#222]'}`} 
+                  />
+                  
+                  <button
+                    type="button"
+                    disabled={!isPast && !isActive}
+                    onClick={() => isPast && setStep(stepNum)}
+                    className={`block text-[10px] uppercase tracking-[0.2em] font-black text-left transition-all duration-500
+                      ${isActive ? 'text-[#e0e0e0]' : isPast ? 'text-[#666] hover:text-[#c5a059]' : 'text-[#333]'}`}
+                  >
+                    {label}
+                  </button>
+                  {isActive && (
+                    <motion.p 
+                      initial={{ opacity: 0, x: -5 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className="text-[8px] text-[#c5a059] uppercase tracking-widest mt-1 font-bold italic"
+                    >
+                      Currently Active
+                    </motion.p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          
+          <div className="mt-20 pt-10 border-t border-[#111]">
+             <p className="text-[9px] uppercase tracking-[0.2em] text-[#333] font-black mb-1">Estimated Time</p>
+             <p className="text-[11px] text-[#555] font-medium italic">~3 minutes to complete</p>
           </div>
         </div>
       </div>
