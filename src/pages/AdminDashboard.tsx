@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Search, X, Maximize2, LogOut, ChevronDown, R
 import { auth, db } from '../lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { Skeleton } from '../components/Skeleton';
+import { useTheme } from '../context/ThemeContext';
 import { Logo } from '../components/Logo';
 import { 
   BarChart, 
@@ -36,7 +37,8 @@ import {
   QueryConstraint,
   serverTimestamp,
   onSnapshot,
-  writeBatch
+  writeBatch,
+  setDoc
 } from 'firebase/firestore';
 
 enum OperationType {
@@ -110,15 +112,7 @@ export default function AdminDashboard() {
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [isAddingAdmin, setIsAddingAdmin] = useState(false);
   const [totalPages, setTotalPages] = useState(1);
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    return (localStorage.getItem('adminTheme') as 'dark' | 'light') || 'dark';
-  });
-
-  useEffect(() => {
-    localStorage.setItem('adminTheme', theme);
-  }, [theme]);
-
-  const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+  const { theme, toggleTheme } = useTheme();
   const [totalLeads, setTotalLeads] = useState(0);
   const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [firstVisible, setFirstVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -146,14 +140,21 @@ export default function AdminDashboard() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         navigate('/admin/login');
-      } else if (!user.emailVerified) {
-        await signOut(auth);
-        navigate('/admin/login');
       } else {
+        const isSuperAdmin = user.email === 'kwamuisrael@gmail.com' || user.uid === 'zHm5D5UXpEfGSYWm8F1MtSiNm0t2';
+        if (isSuperAdmin) return; // Super admin always allowed
+
+        if (!user.emailVerified) {
+          await signOut(auth);
+          navigate('/admin/login');
+          return;
+        }
+
         // Verify admin status
         const adminRef = doc(db, 'admins', user.email || '');
         const adminSnap = await getDoc(adminRef);
-        if (!adminSnap.exists() && user.email !== 'kwamuisrael@gmail.com') {
+        
+        if (!adminSnap.exists()) {
           await signOut(auth);
           navigate('/admin/login');
         }
@@ -245,8 +246,10 @@ export default function AdminDashboard() {
   }, [pageSize, lastVisible]); // lastVisible needed for proper next page logic if called externally
 
   useEffect(() => {
-    fetchLeads();
-  }, [pageSize, statusFilter]); // Re-fetch on filter change
+    if (auth.currentUser) {
+      fetchLeads();
+    }
+  }, [pageSize, statusFilter, auth.currentUser]); // Re-fetch on filter change or if user ready
 
   const fetchNextPage = () => {
     if (hasNext) {
@@ -270,11 +273,13 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
+    if (!auth.currentUser) return;
+    
     // Real-time synchronization of stats and chart data
     const qLeads = query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(100));
     const unsubscribe = onSnapshot(qLeads, (snapshot) => {
       // Calculate Stats
-      const allLeads = snapshot.docs.map(d => ({ ...d.data(), createdAt: d.data().createdAt?.toDate() }));
+      const allLeads = snapshot.docs.map(d => ({ ...d.data(), createdAt: (d.data().createdAt as Timestamp)?.toDate() }));
       const total = allLeads.length;
       const counts = allLeads.reduce((acc: any, curr: any) => {
         acc[curr.status || 'new'] = (acc[curr.status || 'new'] || 0) + 1;
@@ -308,10 +313,13 @@ export default function AdminDashboard() {
       });
 
       setChartData(Object.entries(dailyDataMap).map(([day, count]) => ({ day, count })));
+    }, (err) => {
+      console.error("Stats sync error:", err);
+      handleFirestoreError(err, OperationType.LIST, 'leads');
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [auth.currentUser]);
 
   const updateLeadStatus = async (docId: string, status: string) => {
     const path = `leads/${docId}`;
@@ -631,15 +639,19 @@ export default function AdminDashboard() {
     }
   };
 
-  const fetchAdmins = async () => {
-    try {
-      const q = query(collection(db, 'admins'));
-      const snap = await getDocs(q);
-      setAdmins(snap.docs.map(d => ({ email: d.id, ...d.data() })));
-    } catch (err) {
+  useEffect(() => {
+    if (!showTeamModal || !auth.currentUser) return;
+
+    const q = query(collection(db, 'admins'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      setAdmins(snapshot.docs.map(d => ({ email: d.id, ...d.data() })));
+    }, (err) => {
       console.error("Failed to fetch admins", err);
-    }
-  };
+      handleFirestoreError(err, OperationType.LIST, 'admins');
+    });
+
+    return () => unsubscribe();
+  }, [showTeamModal, auth.currentUser]);
 
   const handleAddAdmin = async () => {
     if (!newAdminEmail.trim() || !newAdminEmail.includes('@')) {
@@ -651,14 +663,14 @@ export default function AdminDashboard() {
     try {
       const email = newAdminEmail.trim().toLowerCase();
       // Ensure we use the email as the document ID for the security rules to work
-      await writeBatch(db).set(doc(db, 'admins', email), {
-        addedAt: serverTimestamp(),
+      await setDoc(doc(db, 'admins', email), {
+        email: email,
+        createdAt: serverTimestamp(),
         addedBy: auth.currentUser?.email,
         role: 'admin'
-      }).commit();
+      });
       
       setNewAdminEmail('');
-      fetchAdmins();
       alert(`Success! ${email} has been added as an admin. IMPORTANT: They must verify their email address before they can log in.`);
     } catch (err: any) {
       console.error("Failed to add admin", err);
@@ -677,17 +689,10 @@ export default function AdminDashboard() {
     
     try {
       await deleteDoc(doc(db, 'admins', email));
-      fetchAdmins();
     } catch (err: any) {
       alert("Failed to remove: " + err.message);
     }
   };
-
-  useEffect(() => {
-    if (showTeamModal) {
-      fetchAdmins();
-    }
-  }, [showTeamModal]);
 
   const handleAddTag = async () => {
     if (!selectedLead || !newTag.trim()) return;
@@ -796,57 +801,67 @@ export default function AdminDashboard() {
 
   return (
     <div className={`min-h-screen transition-colors duration-500 font-sans ${theme === 'dark' ? 'bg-[#050505] text-[#e0e0e0]' : 'bg-[#fcfcfa] text-[#1a1a1a]'}`}>
-      <header className={`border-b transition-colors duration-500 py-4 px-6 md:p-6 sticky top-0 z-40 backdrop-blur-md ${theme === 'dark' ? 'border-[#111] bg-black/80' : 'border-[#e0e0e0] bg-white/80 whitespace-nowrap'}`}>
-        <div className="max-w-7xl mx-auto flex justify-between items-center w-full">
-          <div className="flex items-center gap-3">
-            <Logo theme={theme} className="scale-75 md:scale-100 origin-left" />
-            <div className="h-6 w-[1px] bg-[#222] hidden xs:block mx-1"></div>
-            <div className={`hidden md:flex flex-col ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>
+      <header className={`border-b transition-colors duration-500 py-3 md:py-4 px-4 sm:px-6 md:p-6 sticky top-0 z-40 backdrop-blur-md ${theme === 'dark' ? 'border-[#111] bg-black/80' : 'border-[#e0e0e0] bg-white/80'}`}>
+        <div className="max-w-[1600px] mx-auto flex justify-between items-center w-full">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Logo theme={theme} className="scale-[0.65] sm:scale-75 md:scale-100 origin-left" />
+            <div className={`h-6 w-[1px] ${theme === 'dark' ? 'bg-[#222]' : 'bg-[#eee]'} hidden xs:block mx-1`}></div>
+            <div className={`hidden sm:flex flex-col ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>
               <span className="text-[8px] font-black uppercase tracking-widest leading-none">Security</span>
               <span className="text-[8px] font-black uppercase tracking-widest leading-none mt-1">Status: Active</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 md:gap-6">
+            <div className="hidden lg:flex items-center gap-4 border-r pr-6 border-[#222]">
+              <div className="flex flex-col items-end">
+                <span className={`text-[8px] uppercase tracking-widest font-bold mb-0.5 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>System Clock</span>
+                <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{format(currentTime, 'HH:mm:ss')}</span>
+              </div>
+            </div>
             <button 
               onClick={() => setShowTeamModal(true)}
-              className={`hidden sm:flex items-center gap-2 text-[10px] uppercase tracking-widest font-black transition-all border px-4 py-2 ${theme === 'dark' ? 'text-[#666] border-[#222] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'text-[#999] border-[#eee] hover:text-[#c5a059] hover:border-[#c5a059]/30'}`}
+              className={`flex items-center gap-2 text-[9px] sm:text-[10px] uppercase tracking-widest font-black transition-all border px-3 py-1.5 sm:px-4 sm:py-2 ${theme === 'dark' ? 'text-[#666] border-[#222] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'text-[#999] border-[#eee] hover:text-[#c5a059] hover:border-[#c5a059]/30'}`}
             >
               Team
             </button>
             <button 
               onClick={toggleTheme}
-              className={`p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059]' : 'border-[#eee] text-[#999] hover:text-[#c5a059]'}`}
+              className={`p-1.5 sm:p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059]' : 'border-[#eee] text-[#999] hover:text-[#c5a059]'}`}
             >
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             </button>
             <button 
               onClick={handleLogout} 
-              className={`flex items-center gap-2 text-[9px] md:text-[10px] uppercase tracking-widest font-black transition-all border px-3 py-1.5 md:px-5 md:py-2 ${theme === 'dark' ? 'text-red-900/50 border-red-900/20 hover:text-red-500 hover:border-red-500/30' : 'text-red-400 border-red-100/50 hover:text-red-500 hover:border-red-500/30'}`}
+              className={`flex items-center gap-2 text-[9px] md:text-[10px] uppercase tracking-widest font-black transition-all border px-3 py-1.5 sm:px-5 sm:py-2 ${theme === 'dark' ? 'text-red-900/50 border-red-900/20 hover:text-red-500 hover:border-red-500/30' : 'text-red-400 border-red-100/50 hover:text-red-500 hover:border-red-500/30'}`}
             >
               <LogOut size={12} />
-              <span className="hidden xs:inline">Logout</span>
+              <span className="hidden sm:inline">Logout</span>
             </button>
           </div>
         </div>
       </header>
       
-      <main className="p-4 sm:p-6 lg:p-12 max-w-7xl mx-auto transition-all">
-        <header className="flex flex-col md:flex-row items-center justify-between mb-12 gap-8">
-          <div className="text-center md:text-left">
-            <div className="flex items-center gap-4 mb-2 justify-center md:justify-start">
-               <h1 className={`text-4xl md:text-5xl font-light tracking-[0.2em] ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Nexaris HQ.</h1>
-               <div className="px-2 py-0.5 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[#c5a059] text-[8px] uppercase tracking-widest font-black self-start mt-1">Admin HQ</div>
+      <main className="p-4 sm:p-6 lg:p-8 xl:p-12 max-w-[1600px] mx-auto transition-all">
+        <header className="flex flex-col lg:flex-row items-start lg:items-center justify-between mb-8 md:mb-12 gap-6 md:gap-8">
+          <div className="text-left w-full lg:w-auto">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-2">
+               <h1 className={`text-3xl sm:text-4xl md:text-5xl font-light tracking-[0.2em] ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Nexaris HQ.</h1>
+               <div className="px-2 py-0.5 bg-[#c5a059]/10 border border-[#c5a059]/30 text-[#c5a059] text-[8px] uppercase tracking-widest font-black">Admin HQ</div>
             </div>
             <p className={`text-[9px] uppercase tracking-[0.4em] font-black italic ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Operating as {auth.currentUser?.email || 'Authorized User'}</p>
           </div>
-          <div className="flex items-center gap-4 w-full md:w-auto">
-             <div className={`flex-1 md:flex-none border p-4 flex flex-col items-center md:items-end ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
+          <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto overflow-x-auto no-scrollbar pb-2 sm:pb-0">
+             <div className={`flex-1 sm:flex-none border p-3 sm:p-4 flex flex-col items-start sm:items-end min-w-[120px] ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
                 <span className={`text-[8px] uppercase tracking-widest font-bold mb-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>System Clock</span>
-                <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{format(currentTime, 'HH:mm:ss')}</span>
+                <span className={`text-[10px] font-mono font-bold whitespace-nowrap ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{format(currentTime, 'HH:mm:ss')}</span>
              </div>
-             <div className={`flex-1 md:flex-none border p-4 flex flex-col items-center md:items-end ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
+             <div className={`flex-1 sm:flex-none border p-3 sm:p-4 flex flex-col items-start sm:items-end min-w-[120px] ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
                 <span className={`text-[8px] uppercase tracking-widest font-bold mb-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Region</span>
-                <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>EMEA-01</span>
+                <span className={`text-[10px] font-mono font-bold whitespace-nowrap ${theme === 'dark' ? 'text-white' : 'text-black'}`}>EMEA-01</span>
+             </div>
+             <div className={`flex-1 sm:flex-none border p-3 sm:p-4 flex flex-col items-start sm:items-end min-w-[120px] ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}>
+                <span className={`text-[8px] uppercase tracking-widest font-bold mb-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Session</span>
+                <span className={`text-[10px] font-mono font-bold whitespace-nowrap text-green-500`}>ENCRYPTED</span>
              </div>
           </div>
         </header>
@@ -857,23 +872,24 @@ export default function AdminDashboard() {
             <button onClick={() => fetchLeads()} className="underline hover:text-white">Retry</button>
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6 mb-10">
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 md:gap-6 mb-8 md:mb-10">
           <motion.div 
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            className={`lg:col-span-4 border transition-all p-8 shadow-2xl min-h-[350px] flex flex-col relative overflow-hidden group ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+            className={`md:col-span-2 lg:col-span-4 border transition-all p-6 sm:p-8 shadow-2xl min-h-[300px] sm:min-h-[350px] flex flex-col relative overflow-hidden group ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
           >
-            <div className="absolute right-0 bottom-0 opacity-5 pointer-events-none translate-x-1/4 translate-y-1/4 scale-150 grayscale group-hover:grayscale-0 transition-all duration-700">
-               <Logo theme={theme} className="w-64 h-64" />
+            <div className="absolute right-0 bottom-0 opacity-5 sm:opacity-5 pointer-events-none translate-x-1/4 translate-y-1/4 scale-150 grayscale group-hover:grayscale-0 transition-all duration-700">
+               <Logo theme={theme} className="w-48 h-48 sm:w-64 sm:h-64" />
             </div>
-            <div className="flex justify-between items-center mb-10 relative z-10">
+            <div className="flex justify-between items-center mb-8 sm:mb-10 relative z-10">
               <div>
                 <h3 className="text-[10px] uppercase tracking-[0.2em] text-[#c5a059] font-black">Inquiry Volume</h3>
                 <p className={`text-[9px] uppercase tracking-widest mt-1 ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Last 14 Days Analysis</p>
               </div>
               <BarChart3 size={18} className={theme === 'dark' ? "text-[#111]" : "text-[#f5f5f5]"} />
             </div>
-            <div className="flex-1 w-full relative z-10">
+            <div className="flex-1 w-full relative z-10 min-h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData}>
                   <defs>
@@ -889,6 +905,7 @@ export default function AdminDashboard() {
                     tickLine={false} 
                     tick={{ fill: theme === 'dark' ? '#444' : '#bbb', fontSize: 10, fontWeight: 700 }}
                     dy={10}
+                    hide={window.innerWidth < 640}
                   />
                   <YAxis 
                     axisLine={false} 
@@ -909,18 +926,18 @@ export default function AdminDashboard() {
             </div>
           </motion.div>
 
-                  <div className="lg:col-span-2 grid grid-cols-2 gap-4">
+          <div className="md:col-span-2 lg:col-span-2 grid grid-cols-2 gap-4">
             {/* Project Type Breakdown */}
             <motion.div 
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`col-span-2 p-6 border shadow-xl ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+              className={`col-span-2 p-5 sm:p-6 border shadow-xl ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-center mb-4">
                 <h3 className={`text-[10px] uppercase tracking-[0.2em] font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Project Mix</h3>
                 <BarChart3 size={14} className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} />
               </div>
-              <div className="flex flex-wrap gap-4 sm:gap-6">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-6">
                 {[
                   { label: 'E-commerce', color: 'bg-[#c5a059]' },
                   { label: 'Business', color: theme === 'dark' ? 'bg-white' : 'bg-black' },
@@ -933,12 +950,12 @@ export default function AdminDashboard() {
                   }).length;
                   const percent = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
                   return (
-                    <div key={type.label} className="flex flex-col gap-2">
+                    <div key={type.label} className="flex flex-col gap-1.5">
                        <div className="flex items-center gap-2">
                          <div className={`w-1.5 h-1.5 rounded-full ${type.color}`} />
-                         <span className={`text-[9px] uppercase tracking-widest font-bold ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>{type.label}</span>
+                         <span className={`text-[8px] sm:text-[9px] uppercase tracking-widest font-bold truncate ${theme === 'dark' ? 'text-[#555]' : 'text-[#999]'}`}>{type.label}</span>
                        </div>
-                       <p className={`text-xl font-serif font-bold leading-none ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{percent}%</p>
+                       <p className={`text-lg sm:text-xl font-serif font-bold leading-none ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{percent}%</p>
                     </div>
                   );
                 })}
@@ -948,15 +965,15 @@ export default function AdminDashboard() {
             <motion.div 
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`p-6 border shadow-xl flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+              className={`p-5 sm:p-6 border shadow-xl flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
                 <BarChart3 className={theme === 'dark' ? "text-[#222]" : "text-[#eee]"} size={16} />
                 <span className={`text-[10px] uppercase tracking-widest font-black ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Total</span>
               </div>
-              <div>
-                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.total}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Leads Captured</p>
+              <div className="mt-4">
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-2xl sm:text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.total}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap truncate ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Leads Captured</p>
               </div>
             </motion.div>
 
@@ -964,15 +981,15 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className={`p-6 border shadow-xl border-l-[#c5a059] border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+              className={`p-5 sm:p-6 border shadow-xl border-l-[#c5a059] border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
                 <RefreshCw className="text-[#c5a059]/30" size={16} />
                 <span className="text-[10px] uppercase tracking-widest text-[#c5a059] font-black">New</span>
               </div>
-              <div>
-                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.new}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Unread Items</p>
+              <div className="mt-4">
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-2xl sm:text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.new}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap truncate ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Unread Items</p>
               </div>
             </motion.div>
 
@@ -980,15 +997,15 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className={`p-6 border shadow-xl border-l-yellow-600/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+              className={`p-5 sm:p-6 border shadow-xl border-l-yellow-600/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
                 <Clock className="text-yellow-600/30" size={16} />
                 <span className="text-[10px] uppercase tracking-widest text-yellow-600 font-black">Active</span>
               </div>
-              <div>
-                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.pending}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>In Progress</p>
+              <div className="mt-4">
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-2xl sm:text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.pending}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap truncate ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>In Progress</p>
               </div>
             </motion.div>
 
@@ -996,56 +1013,56 @@ export default function AdminDashboard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
-              className={`p-6 border shadow-xl border-l-green-600/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
+              className={`p-5 sm:p-6 border shadow-xl border-l-green-600/50 border-l-2 flex flex-col justify-between ${theme === 'dark' ? 'bg-[#000] border-[#111]' : 'bg-white border-[#eee]'}`}
             >
               <div className="flex justify-between items-start">
                 <CheckCircle className="text-green-600/30" size={16} />
                 <span className="text-[10px] uppercase tracking-widest text-green-600 font-black">Closed</span>
               </div>
-              <div>
-                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.completed}</p>}
-                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Fulfilled</p>
+              <div className="mt-4">
+                {loading ? <Skeleton className="h-7 w-16 mb-2" theme={theme} /> : <p className={`text-2xl sm:text-3xl md:text-4xl font-serif font-bold tracking-tighter ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{stats.completed}</p>}
+                <p className={`text-[9px] uppercase tracking-[0.2em] mt-2 font-bold whitespace-nowrap truncate ${theme === 'dark' ? 'text-[#444]' : 'text-[#bbb]'}`}>Fulfilled</p>
               </div>
             </motion.div>
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-6 relative">
+        <div className="flex flex-col lg:flex-row justify-between items-center mb-8 gap-6 relative">
           <AnimatePresence>
             {selectedIds.size > 0 && (
               <motion.div 
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 20 }}
-                className="absolute -top-16 left-0 right-0 bg-[#c5a059] p-3 flex flex-wrap items-center justify-between gap-4 z-30 shadow-[0_10px_40px_rgba(197,160,89,0.4)]"
+                className="absolute -top-20 md:-top-16 left-0 right-0 bg-[#c5a059] p-3 flex flex-wrap items-center justify-between gap-3 z-30 shadow-[0_10px_40px_rgba(197,160,89,0.4)]"
               >
                 <div className="flex items-center gap-4 ml-2">
                   <CheckIcon size={16} className="text-black" />
-                  <span className="text-black text-[10px] uppercase font-black tracking-widest">{selectedIds.size} Leads Selected</span>
+                  <span className="text-black text-[10px] uppercase font-black tracking-widest">{selectedIds.size} Selected</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button 
                     onClick={() => handleBatchUpdateStatus('pending')}
                     disabled={isBatchProcessing}
-                    className="px-4 py-2 bg-black text-white text-[9px] uppercase font-bold tracking-widest hover:bg-white hover:text-black transition-all"
+                    className="px-3 sm:px-4 py-2 bg-black text-white text-[9px] uppercase font-bold tracking-widest hover:bg-white hover:text-black transition-all"
                   >
                     Confirm Order
                   </button>
                   <button 
                     onClick={() => handleBatchUpdateStatus('completed')}
                     disabled={isBatchProcessing}
-                    className="px-4 py-2 bg-white text-black text-[9px] uppercase font-bold tracking-widest hover:bg-black hover:text-white transition-all"
+                    className="px-3 sm:px-4 py-2 bg-white text-black text-[9px] uppercase font-bold tracking-widest hover:bg-black hover:text-white transition-all"
                   >
                     Complete
                   </button>
                   <button 
                     onClick={handleBatchDelete}
                     disabled={isBatchProcessing}
-                    className="px-4 py-2 bg-red-800 text-white text-[9px] uppercase font-bold tracking-widest hover:bg-red-600 transition-all border border-red-900"
+                    className="px-3 sm:px-4 py-2 bg-red-800 text-white text-[9px] uppercase font-bold tracking-widest hover:bg-red-600 transition-all border border-red-900"
                   >
                     Delete Selected
                   </button>
-                  <button onClick={() => setSelectedIds(new Set())} className="p-2 text-black hover:bg-black hover:text-white transition-all ml-2">
+                  <button onClick={() => setSelectedIds(new Set())} className="p-2 text-black hover:bg-black hover:text-white transition-all ml-1">
                     <X size={14} />
                   </button>
                 </div>
@@ -1053,82 +1070,75 @@ export default function AdminDashboard() {
             )}
           </AnimatePresence>
 
-          <div className="relative w-full md:w-96 group">
-            <Search className={`absolute left-3 top-1/2 -translate-y-1/2 transition-colors ${theme === 'dark' ? 'text-[#444] group-focus-within:text-[#c5a059]' : 'text-[#bbb] group-focus-within:text-[#c5a059]'}`} size={16} />
-            <input 
-              type="text" 
-              placeholder="Search leads..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full transition-all border pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-[#c5a059] placeholder-[#333] italic font-light ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white' : 'bg-white border-[#eee] text-black'}`}
-            />
+          <div className="flex flex-col md:flex-row items-center gap-4 w-full lg:max-w-4xl">
+            <div className="relative w-full md:w-80 lg:w-96 group">
+              <Search className={`absolute left-3 top-1/2 -translate-y-1/2 transition-colors ${theme === 'dark' ? 'text-[#444] group-focus-within:text-[#c5a059]' : 'text-[#bbb] group-focus-within:text-[#c5a059]'}`} size={16} />
+              <input 
+                type="text" 
+                placeholder="Search by name, email, or purpose..." 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className={`w-full transition-all border pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-[#c5a059] placeholder-[#333] font-light ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white' : 'bg-white border-[#eee] text-black'}`}
+              />
+            </div>
+
+            <div className="flex items-center gap-3 w-full md:w-auto">
+              <div className="relative group flex-1 md:w-32">
+                <select 
+                  value={statusFilter} 
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className={`w-full appearance-none transition-all border px-4 py-3 pr-10 focus:outline-none focus:border-[#c5a059] cursor-pointer text-[10px] font-mono uppercase tracking-widest ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white hover:border-[#444]' : 'bg-white border-[#eee] text-black hover:border-[#ddd]'}`}
+                >
+                  <option value="all">Status</option>
+                  <option value="new">New</option>
+                  <option value="pending">Pending</option>
+                  <option value="completed">Completed</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+                <ChevronDown size={12} className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${theme === 'dark' ? 'text-[#444] group-hover:text-[#c5a059]' : 'text-[#bbb] group-hover:text-[#c5a059]'}`} />
+              </div>
+
+              <div className="relative group flex-1 md:w-32">
+                <select 
+                  value={priorityFilter} 
+                  onChange={(e) => setPriorityFilter(e.target.value)}
+                  className={`w-full appearance-none transition-all border px-4 py-3 pr-10 focus:outline-none focus:border-[#c5a059] cursor-pointer text-[10px] font-mono uppercase tracking-widest ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white hover:border-[#444]' : 'bg-white border-[#eee] text-black hover:border-[#ddd]'}`}
+                >
+                  <option value="all">Priority</option>
+                  <option value="low">Low</option>
+                  <option value="med">Med</option>
+                  <option value="high">High</option>
+                  <option value="elite">Elite</option>
+                </select>
+                <ChevronDown size={12} className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${theme === 'dark' ? 'text-[#444] group-hover:text-[#c5a059]' : 'text-[#bbb] group-hover:text-[#c5a059]'}`} />
+              </div>
+            </div>
           </div>
           
-          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-            <div className="flex items-center gap-2 w-full xs:w-auto">
-              <button 
-                onClick={handleExportCSV}
-                className="flex-1 xs:flex-none text-[9px] md:text-[10px] uppercase tracking-widest text-[#c5a059] hover:text-white transition-all border border-[#c5a059]/30 px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2 justify-center"
-              >
-                <Printer size={12} />
-                <span>Export</span>
-              </button>
-              <button 
-                onClick={() => fetchLeads()}
-                className="flex-1 xs:flex-none text-[9px] md:text-[10px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-3 md:px-4 py-2 hover:border-[#c5a059]/50 flex items-center gap-2 justify-center"
-              >
-                <div className={loading ? "animate-spin" : ""}>
-                  <RefreshCw size={12} />
-                </div>
-                <span>Sync</span>
-              </button>
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-2 w-full xs:w-auto">
-              <div className="flex items-center gap-2">
-                <button 
-                  onClick={() => setStarredOnly(!starredOnly)}
-                  className={`flex items-center gap-2 px-3 md:px-4 py-2 border transition-all text-[10px] font-mono ${starredOnly ? 'bg-[#c5a059] border-[#c5a059] text-black' : (theme === 'dark' ? 'bg-[#111] border-[#222] text-[#666] hover:border-[#444]' : 'bg-white border-[#eee] text-[#999] hover:border-[#ddd]')}`}
-                >
-                  <Star size={10} fill={starredOnly ? "currentColor" : "none"} />
-                  <span>Starred</span>
-                </button>
+          <div className="flex items-center gap-2 sm:gap-3 w-full lg:w-auto justify-end">
+            <button 
+              onClick={handleExportCSV}
+              className="flex-1 sm:flex-none text-[9px] uppercase tracking-widest text-[#c5a059] hover:text-white transition-all border border-[#c5a059]/30 px-4 py-3 hover:border-[#c5a059]/50 flex items-center gap-2 justify-center min-w-[90px]"
+            >
+              <Printer size={12} />
+              <span>Export</span>
+            </button>
+            <button 
+              onClick={() => setStarredOnly(!starredOnly)}
+              className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 border transition-all text-[9px] uppercase tracking-widest font-black min-w-[90px] ${starredOnly ? 'bg-[#c5a059] border-[#c5a059] text-black' : (theme === 'dark' ? 'bg-[#111] border-[#222] text-[#666] hover:border-[#444]' : 'bg-white border-[#eee] text-[#999] hover:border-[#ddd]')}`}
+            >
+              <Star size={10} fill={starredOnly ? "currentColor" : "none"} />
+              <span>Starred</span>
+            </button>
+            <button 
+              onClick={() => fetchLeads()}
+              className="flex-1 sm:flex-none text-[9px] uppercase tracking-widest text-[#666] hover:text-[#c5a059] transition-all border border-[#222] px-4 py-3 hover:border-[#c5a059]/50 flex items-center gap-2 justify-center"
+            >
+              <div className={loading ? "animate-spin" : ""}>
+                <RefreshCw size={12} />
               </div>
-
-              <div className="flex items-center gap-2 flex-grow xs:flex-grow-0">
-                <div className="relative group w-full">
-                  <select 
-                    value={statusFilter} 
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className={`w-full appearance-none transition-all border px-3 md:px-4 py-2 pr-10 focus:outline-none focus:border-[#c5a059] cursor-pointer rounded-none text-[10px] font-mono ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white hover:border-[#444]' : 'bg-white border-[#eee] text-black hover:border-[#ddd]'}`}
-                  >
-                    <option value="all">Status</option>
-                    <option value="new">New</option>
-                    <option value="pending">Pending</option>
-                    <option value="completed">Completed</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                  <ChevronDown size={12} className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${theme === 'dark' ? 'text-[#444] group-hover:text-[#c5a059]' : 'text-[#bbb] group-hover:text-[#c5a059]'}`} />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-grow xs:flex-grow-0">
-                <div className="relative group w-full">
-                  <select 
-                    value={priorityFilter} 
-                    onChange={(e) => setPriorityFilter(e.target.value)}
-                    className={`w-full appearance-none transition-all border px-3 md:px-4 py-2 pr-10 focus:outline-none focus:border-[#c5a059] cursor-pointer rounded-none text-[10px] font-mono ${theme === 'dark' ? 'bg-[#111] border-[#222] text-white hover:border-[#444]' : 'bg-white border-[#eee] text-black hover:border-[#ddd]'}`}
-                  >
-                    <option value="all">Priority</option>
-                    <option value="low">Low</option>
-                    <option value="med">Med</option>
-                    <option value="high">High</option>
-                    <option value="elite">Elite</option>
-                  </select>
-                  <ChevronDown size={12} className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${theme === 'dark' ? 'text-[#444] group-hover:text-[#c5a059]' : 'text-[#bbb] group-hover:text-[#c5a059]'}`} />
-                </div>
-              </div>
-            </div>
+              <span className="hidden xs:inline">Sync</span>
+            </button>
           </div>
         </div>
 

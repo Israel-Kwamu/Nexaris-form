@@ -1,9 +1,9 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // --- Global Deny ---
+    // --- Global Safety Net ---
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if isSuperAdmin();
     }
 
     // --- Helpers ---
@@ -11,11 +11,24 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isSuperAdmin() {
+      return request.auth != null && (
+        request.auth.uid == 'zHm5D5UXpEfGSYWm8F1MtSiNm0t2' || 
+        request.auth.token.get('email', '') == 'kwamuisrael@gmail.com' ||
+        (isSignedIn() && request.auth.token.email == 'kwamuisrael@gmail.com')
+      );
+    }
+
     function isAdmin() {
-      return isSignedIn() && 
-             (request.auth.token.email == 'kwamuisrael@gmail.com' || 
-              (request.auth.token.email_verified == true && 
-               exists(/databases/$(database)/documents/admins/$(request.auth.token.email))));
+      return isSuperAdmin() || (
+        request.auth != null && 
+        request.auth.token.get('email', '') != '' &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.get('email', '')))
+      );
+    }
+
+    function isOwner() {
+      return isSuperAdmin();
     }
 
     function incoming() {
@@ -44,29 +57,35 @@ service cloud.firestore {
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+             data.email is string && data.email.size() <= 200 &&
+             data.role in ['owner', 'admin', 'editor'] &&
+             data.createdAt is timestamp;
+    }
+
     // --- Collections ---
 
     // Leads: Public can CREATE, only Admins can READ/UPDATE/DELETE
     match /leads/{leadId} {
       allow create: if isValidLead(incoming()) && incoming().createdAt == request.time;
       
-      allow get, list: if isAdmin();
+      allow get, list: if isSuperAdmin() || isAdmin();
       
-      allow update: if isAdmin() && 
+      allow update: if (isSuperAdmin() || isAdmin()) && 
                     isValidLead(incoming()) && 
                     incoming().diff(existing()).affectedKeys().hasOnly([
                       'status', 'updatedAt', 'internalNotes', 'activities', 'isStarred', 'tags'
                     ]);
       
-      allow delete: if isAdmin();
+      allow delete: if isSuperAdmin() || isAdmin();
     }
 
-    // Admins: Whitelist of emails. Only existing Admins can manage.
-    // Initial setup: The first admin must be added manually or via a special rule.
-    // For this environment, we assume the user's email is the first admin.
+    // Admins: Whitelist of emails.
     match /admins/{email} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin() || (isSignedIn() && email == 'kwamuisrael@gmail.com');
+      allow get, list: if isSuperAdmin() || isAdmin() || (isSignedIn() && request.auth.token.get('email', '') == email);
+      allow create, update: if isSuperAdmin() || isAdmin();
+      allow delete: if isSuperAdmin() || isAdmin();
     }
   }
 }

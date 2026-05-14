@@ -7,9 +7,11 @@
 }
 
 @layer base {
+  body {
+    @apply transition-colors duration-300;
+  }
   option {
-    background-color: #0d0d0d;
-    color: #e0e0e0;
+    @apply bg-white text-black dark:bg-[#0d0d0d] dark:text-[#e0e0e0];
   }
 }
 

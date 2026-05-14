@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../lib/firebase';
-import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, User, sendEmailVerification } from 'firebase/auth';
+import { signInWithEmailAndPassword, User, sendEmailVerification } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';                
 import { InputField } from '../components/FormFields';
 import { Sun, Moon } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { Logo } from '../components/Logo';
 
 enum OperationType {
@@ -59,19 +60,45 @@ export default function AdminLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    return (localStorage.getItem('adminTheme') as 'dark' | 'light') || 'dark';
-  });
+  const { theme, toggleTheme } = useTheme();
+  const [isRestricted, setIsRestricted] = useState(false);
+  const [restrictedUser, setRestrictedUser] = useState<{ email: string | null, uid: string } | null>(null);
   const navigate = useNavigate();
 
-  const toggleTheme = () => {
-    const newTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(newTheme);
-    localStorage.setItem('adminTheme', newTheme);
+
+
+  const handleBackToLogin = async () => {
+    await auth.signOut();
+    setIsRestricted(false);
+    setRestrictedUser(null);
+    setError('');
   };
 
   const verifyAdminAndNavigate = async (user: User) => {
-    // Check if user is in authorized admins collection
+    const isSuperAdmin = user.email === 'kwamuisrael@gmail.com' || user.uid === 'zHm5D5UXpEfGSYWm8F1MtSiNm0t2';
+    
+    if (isSuperAdmin) {
+      // For Super Admin, we just navigate. 
+      // We can optionally try to bootstrap their record silently.
+      const adminRef = doc(db, 'admins', user.email || '');
+      try {
+        const adminSnap = await getDoc(adminRef);
+        if (!adminSnap.exists()) {
+          await setDoc(adminRef, {
+            email: user.email,
+            role: 'owner',
+            createdAt: serverTimestamp(),
+            lastLogin: serverTimestamp()
+          });
+        }
+      } catch (e) {
+        console.warn("Silent bootstrap failed (expected if rules just updated), but proceeding as super admin.");
+      }
+      navigate('/admin');
+      return;
+    }
+
+    // Regular admin check
     const adminRef = doc(db, 'admins', user.email || '');
     let adminSnap;
     try {
@@ -81,7 +108,7 @@ export default function AdminLogin() {
       return;
     }
 
-    if (adminSnap.exists() || user.email === 'kwamuisrael@gmail.com') {
+    if (adminSnap.exists()) {
       if (!user.emailVerified) {
         try {
           await sendEmailVerification(user);
@@ -89,47 +116,15 @@ export default function AdminLogin() {
           setError('Verification email sent! Please verify your email before accessing the dashboard.');
         } catch (e) {
           console.error("Failed to send verification email", e);
-          setError('Failed to send verification email. Please try again or contact support.');
+          setError('Please verify your email address before logging in.');
           await auth.signOut();
         }
         return;
       }
-      // Bootstrap admin if it's the owner and doesn't exist
-      if (!adminSnap.exists() && user.email === 'kwamuisrael@gmail.com') {
-        try {
-          await setDoc(adminRef, {
-            email: user.email,
-            role: 'owner',
-            createdAt: serverTimestamp(),
-            lastLogin: serverTimestamp()
-          });
-        } catch (e) {
-          console.error("Failed to bootstrap admin", e);
-          handleFirestoreError(e, OperationType.CREATE, `admins/${user.email}`);
-        }
-      }
       navigate('/admin');
     } else {
-      await auth.signOut();
-      setError('Unauthorized access. Your email is not on the admin list.');
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      
-      if (result.user) {
-        await verifyAdminAndNavigate(result.user);
-      }
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || 'Login failed');
-    } finally {
-      setLoading(false);
+      setRestrictedUser({ email: user.email, uid: user.uid });
+      setIsRestricted(true);
     }
   };
 
@@ -159,9 +154,51 @@ export default function AdminLogin() {
     }
   }
 
+  if (isRestricted) {
+    return (
+    <div className={`min-h-screen flex flex-col items-center justify-center transition-colors duration-500 p-4 sm:p-6 lg:p-12 ${theme === 'dark' ? 'bg-[#000]' : 'bg-[#fafafa]'}`}>
+      <div className={`relative p-8 md:p-12 border w-full max-w-sm transition-colors shadow-[0_30px_60px_rgba(0,0,0,0.5)] ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}>
+        <div className="flex justify-center mb-10">
+          <Logo theme={theme} />
+        </div>
+        <div className="mb-8 text-center">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-red-500/10 border border-red-500/20 mb-6">
+            <span className="text-red-500 text-2xl font-black">!</span>
+          </div>
+          <h1 className={`text-2xl font-serif font-bold mb-2 tracking-tight transition-colors ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Access Restricted.</h1>
+          <p className={`text-[10px] uppercase tracking-[0.2em] font-black italic transition-colors ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Unauthorized Identifier Detected</p>
+        </div>
+
+        <div className={`p-5 sm:p-6 border mb-8 space-y-4 ${theme === 'dark' ? 'bg-[#0a0a0a] border-[#111]' : 'bg-[#fcfcfc] border-[#eee]'}`}>
+          <div>
+            <p className={`text-[8px] uppercase tracking-widest font-black mb-1 ${theme === 'dark' ? 'text-[#333]' : 'text-[#bbb]'}`}>Email Address</p>
+            <p className={`text-[11px] font-mono font-bold break-all ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{restrictedUser?.email || 'N/A'}</p>
+          </div>
+          <div>
+            <p className={`text-[8px] uppercase tracking-widest font-black mb-1 ${theme === 'dark' ? 'text-[#333]' : 'text-[#bbb]'}`}>Unique ID (UID)</p>
+            <p className={`text-[11px] font-mono font-bold break-all ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{restrictedUser?.uid}</p>
+          </div>
+        </div>
+
+        <p className={`text-[10px] leading-relaxed mb-8 text-center ${theme === 'dark' ? 'text-[#666]' : 'text-[#999]'}`}>
+          Your account is not authorized to access this terminal. 
+          Please provide the identifier above to a system administrator to request access.
+        </p>
+
+        <button 
+          onClick={handleBackToLogin}
+          className={`w-full py-4 text-[10px] uppercase tracking-[0.3em] font-black transition-all transform active:scale-95 shadow-xl ${theme === 'dark' ? 'bg-white text-black hover:bg-[#c5a059]' : 'bg-black text-white hover:bg-[#c5a059] hover:text-black'}`}
+        >
+          Back to Login
+        </button>
+      </div>
+    </div>
+    );
+  }
+
   return (
-    <div className={`min-h-screen flex items-center justify-center transition-colors duration-500 p-6 lg:p-12 ${theme === 'dark' ? 'bg-[#000]' : 'bg-[#fafafa]'}`}>
-      <div className={`relative p-8 md:p-12 border w-full max-w-sm text-center transition-colors shadow-[0_30px_60px_rgba(0,0,0,0.5)] ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}>
+    <div className={`min-h-screen flex flex-col items-center justify-center transition-colors duration-500 p-4 sm:p-6 lg:p-12 ${theme === 'dark' ? 'bg-[#000]' : 'bg-[#fafafa]'}`}>
+      <div className={`relative p-8 md:p-12 border w-full max-w-sm transition-colors shadow-[0_30px_60px_rgba(0,0,0,0.5)] ${theme === 'dark' ? 'bg-[#050505] border-[#111]' : 'bg-white border-[#eee]'}`}>
         <div className="flex justify-center mb-10">
           <Logo theme={theme} />
         </div>
@@ -172,11 +209,13 @@ export default function AdminLogin() {
         >
           {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>
-        <h1 className={`text-3xl font-serif font-bold mb-2 tracking-tight transition-colors ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Admin Portal.</h1>
-        <p className={`text-[10px] uppercase tracking-[0.3em] mb-12 font-black italic transition-colors ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Secure Access Required</p>
+        <div className="text-center mb-12">
+          <h1 className={`text-3xl font-serif font-bold mb-2 tracking-tight transition-colors ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Admin Portal.</h1>
+          <p className={`text-[10px] uppercase tracking-[0.3em] font-black italic transition-colors ${theme === 'dark' ? 'text-[#444]' : 'text-[#999]'}`}>Secure Access Required</p>
+        </div>
         
-        <div className="space-y-6 text-left">
-          <form onSubmit={handleEmailLogin} className="space-y-4">
+        <div className="space-y-6">
+          <form onSubmit={handleEmailLogin} className="space-y-6">
             <InputField 
               label="Admin Email" 
               type="email" 
@@ -203,29 +242,18 @@ export default function AdminLogin() {
             </button>
           </form>
 
-          <div className="relative flex items-center py-4">
-            <div className={`flex-grow border-t ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}></div>
-            <span className={`flex-shrink mx-4 text-[9px] uppercase tracking-widest font-black ${theme === 'dark' ? 'text-[#333]' : 'text-[#bbb]'}`}>OR</span>
-            <div className={`flex-grow border-t ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}></div>
-          </div>
-
           {error && (
-            <div className={`p-4 border text-center ${theme === 'dark' ? 'bg-red-500/5 border-red-500/20' : 'bg-red-50 border-red-100'}`}>
+            <motion.div 
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`p-4 border text-center ${theme === 'dark' ? 'bg-red-500/5 border-red-500/20' : 'bg-red-50 border-red-100'}`}
+            >
               <p className="text-red-500 text-[10px] uppercase tracking-widest font-black">{error}</p>
-            </div>
+            </motion.div>
           )}
-
-          <button 
-            onClick={handleGoogleLogin} 
-            disabled={loading}
-            className={`w-full py-4 text-[10px] uppercase tracking-[0.3em] font-black transition-all transform active:scale-95 shadow-xl flex items-center justify-center gap-3 disabled:opacity-50 ${theme === 'dark' ? 'bg-white text-black hover:bg-[#c5a059]' : 'bg-black text-white hover:bg-[#c5a059] hover:text-black'}`}
-          >
-            <img src="https://www.google.com/favicon.ico" alt="Google" className="w-4 h-4" />
-            Sign in with Google
-          </button>
         </div>
         
-        <div className={`mt-12 pt-8 border-t ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}>
+        <div className={`mt-12 pt-8 border-t text-center ${theme === 'dark' ? 'border-[#111]' : 'border-[#eee]'}`}>
           <p className={`text-[9px] uppercase tracking-[0.4em] font-black transition-colors ${theme === 'dark' ? 'text-[#222]' : 'text-[#ddd]'}`}>Protected by Industry Standard Encryption</p>
         </div>
       </div>
