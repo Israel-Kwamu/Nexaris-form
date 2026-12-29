@@ -1,59 +1,13 @@
+import { motion } from 'motion/react';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../lib/firebase';
 import { signInWithEmailAndPassword, User, sendEmailVerification } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';                
+import { doc, getDoc } from 'firebase/firestore';
 import { InputField } from '../components/FormFields';
 import { Sun, Moon } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { Logo } from '../components/Logo';
-
-enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  }
-}
-
-function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
-    },
-    operationType,
-    path
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
-}
 
 export default function AdminLogin() {
   const [email, setEmail] = useState('');
@@ -75,52 +29,41 @@ export default function AdminLogin() {
   };
 
   const verifyAdminAndNavigate = async (user: User) => {
-    const isSuperAdmin = user.email === 'kwamuisrael@gmail.com' || user.uid === 'zHm5D5UXpEfGSYWm8F1MtSiNm0t2';
-    
-    if (isSuperAdmin) {
-      // For Super Admin, we just navigate. 
-      // We can optionally try to bootstrap their record silently.
-      const adminRef = doc(db, 'admins', user.email || '');
+    if (!user.emailVerified) {
       try {
-        const adminSnap = await getDoc(adminRef);
-        if (!adminSnap.exists()) {
-          await setDoc(adminRef, {
-            email: user.email,
-            role: 'owner',
-            createdAt: serverTimestamp(),
-            lastLogin: serverTimestamp()
-          });
-        }
+        await sendEmailVerification(user);
+        await auth.signOut();
+        setError('Verification email sent! Please verify your email before accessing the dashboard.');
       } catch (e) {
-        console.warn("Silent bootstrap failed (expected if rules just updated), but proceeding as super admin.");
+        console.error("Failed to send verification email", e);
+        setError('Please verify your email address before logging in.');
+        await auth.signOut();
       }
+      return;
+    }
+    const address = user.email?.toLowerCase();
+    if (!address) {
+      await auth.signOut();
+      setError('Sign in with a verified email address.');
+      return;
+    }
+    if (address === 'kwamuisrael@gmail.com') {
       navigate('/admin');
       return;
     }
 
     // Regular admin check
-    const adminRef = doc(db, 'admins', user.email || '');
+    const adminRef = doc(db, 'admins', address);
     let adminSnap;
     try {
       adminSnap = await getDoc(adminRef);
     } catch (e) {
-      handleFirestoreError(e, OperationType.GET, `admins/${user.email}`);
+      await auth.signOut();
+      setError('Unable to verify admin access. Please try again.');
       return;
     }
 
     if (adminSnap.exists()) {
-      if (!user.emailVerified) {
-        try {
-          await sendEmailVerification(user);
-          await auth.signOut();
-          setError('Verification email sent! Please verify your email before accessing the dashboard.');
-        } catch (e) {
-          console.error("Failed to send verification email", e);
-          setError('Please verify your email address before logging in.');
-          await auth.signOut();
-        }
-        return;
-      }
       navigate('/admin');
     } else {
       setRestrictedUser({ email: user.email, uid: user.uid });

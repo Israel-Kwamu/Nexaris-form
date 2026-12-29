@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
@@ -21,72 +21,21 @@ import {
 import { 
   collection, 
   query, 
-  getDocs, 
+
   doc, 
   updateDoc, 
   deleteDoc,
   orderBy, 
-  limit, 
-  startAfter, 
-  where,
+
   getDoc,
-  getCountFromServer,
+
   Timestamp,
-  QueryDocumentSnapshot,
-  DocumentData,
-  QueryConstraint,
+
   serverTimestamp,
   onSnapshot,
   writeBatch,
   setDoc
 } from 'firebase/firestore';
-
-enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  }
-}
-
-function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
-    },
-    operationType,
-    path
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
-}
 
 export default function AdminDashboard() {
   const [leads, setLeads] = useState<any[]>([]);
@@ -94,7 +43,7 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<any>({ total: 0, new: 0, pending: 0, completed: 0, rejected: 0 });
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
-  const [hasNext, setHasNext] = useState(false);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedLead, setSelectedLead] = useState<any>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -111,11 +60,9 @@ export default function AdminDashboard() {
   const [admins, setAdmins] = useState<any[]>([]);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [isAddingAdmin, setIsAddingAdmin] = useState(false);
-  const [totalPages, setTotalPages] = useState(1);
+
   const { theme, toggleTheme } = useTheme();
-  const [totalLeads, setTotalLeads] = useState(0);
-  const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
-  const [firstVisible, setFirstVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+
   const printRef = useRef<HTMLDivElement>(null);
 
   const [error, setError] = useState<string | null>(null);
@@ -136,190 +83,90 @@ export default function AdminDashboard() {
     }
   }, [selectedLead?.id]); // Only trigger on ID change
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        navigate('/admin/login');
-      } else {
-        const isSuperAdmin = user.email === 'kwamuisrael@gmail.com' || user.uid === 'zHm5D5UXpEfGSYWm8F1MtSiNm0t2';
-        if (isSuperAdmin) return; // Super admin always allowed
+  const [session, setSession] = useState<typeof auth.currentUser>(null);
+  const [revision, setRevision] = useState(0);
+  const [teamError, setTeamError] = useState('');
+  const isOwner = session?.emailVerified && session.email?.toLowerCase() === 'kwamuisrael@gmail.com';
+  const fetchLeads = () => setRevision(n => n + 1);
 
-        if (!user.emailVerified) {
-          await signOut(auth);
-          navigate('/admin/login');
-          return;
-        }
-
-        // Verify admin status
-        const adminRef = doc(db, 'admins', user.email || '');
-        const adminSnap = await getDoc(adminRef);
-        
-        if (!adminSnap.exists()) {
-          await signOut(auth);
-          navigate('/admin/login');
-        }
-      }
-    });
-    return () => unsubscribe();
-  }, [navigate]);
-
-  const fetchStats = async () => {
-    try {
-      const coll = collection(db, 'leads');
-      const totalCount = await getCountFromServer(coll);
-      
-      const qNew = query(coll, where('status', '==', 'new'));
-      const newCount = await getCountFromServer(qNew);
-
-      const qPending = query(coll, where('status', '==', 'pending'));
-      const pendingCount = await getCountFromServer(qPending);
-
-      const qCompleted = query(coll, where('status', '==', 'completed'));
-      const completedCount = await getCountFromServer(qCompleted);
-
-      const qRejected = query(coll, where('status', '==', 'rejected'));
-      const rejectedCount = await getCountFromServer(qRejected);
-
-      setStats({
-        total: totalCount.data().count,
-        new: newCount.data().count,
-        pending: pendingCount.data().count,
-        completed: completedCount.data().count,
-        rejected: rejectedCount.data().count,
-      });
-      setError(null);
-    } catch (err: any) {
-      console.error("Failed to fetch stats", err);
-      setError("Failed to sync statistics. Check your connection or permissions.");
-      handleFirestoreError(err, OperationType.GET, 'leads');
+  useEffect(() => onAuthStateChanged(auth, user => {
+    setSession(user);
+    setLeads([]);
+    setSelectedLead(null);
+    setSelectedIds(new Set());
+    setShowTeamModal(false);
+    if (!user?.emailVerified) {
+      if (user) void signOut(auth);
+      navigate('/admin/login', { replace: true });
     }
-  };
+  }), [navigate]);
 
-  const fetchLeads = useCallback(async (isNext = false) => {
+  // Firestore enforces team membership for the whole subscription, including revocation.
+  useEffect(() => {
+    if (!session?.emailVerified) return;
     setLoading(true);
     setError(null);
-    const path = 'leads';
-    try {
-      let constraints: QueryConstraint[] = [];
-      
-      if (statusFilter !== 'all') {
-        constraints.push(where('status', '==', statusFilter));
+    const q = query(collection(db, 'leads'), orderBy('createdAt', 'desc'));
+    return onSnapshot(q, { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.metadata.fromCache) {
+        setError('Waiting for the server to confirm lead access. Check your connection.');
+        return;
       }
-
-      constraints.push(orderBy('createdAt', 'desc'));
-
-      // Total count for pagination
-      const totalCol = collection(db, path);
-      const totalCount = await getCountFromServer(totalCol);
-      const count = totalCount.data().count;
-      setTotalLeads(count);
-      setTotalPages(Math.ceil(count / pageSize));
-
-      if (isNext && lastVisible) {
-        constraints.push(startAfter(lastVisible));
-      }
-      
-      const q = query(collection(db, path), ...constraints, limit(pageSize));
-      const querySnapshot = await getDocs(q);
-      
-      const fetchedLeads = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        createdAt: doc.data().createdAt instanceof Timestamp ? doc.data().createdAt.toDate().toISOString() : doc.data().createdAt
-      }));
-
-      setLeads(fetchedLeads);
-      if (querySnapshot.docs.length > 0) {
-        setLastVisible(querySnapshot.docs[querySnapshot.docs.length - 1]);
-        setFirstVisible(querySnapshot.docs[0]);
-      }
-      setHasNext(querySnapshot.docs.length === pageSize);
-      
-      fetchStats();
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "Failed to fetch leads.");
-      handleFirestoreError(err, OperationType.LIST, path);
-    } finally {
+      const rows = snapshot.docs.map(item => {
+        const data = item.data({ serverTimestamps: 'estimate' });
+        const date = data.createdAt instanceof Timestamp ? data.createdAt.toDate() : new Date(data.createdAt);
+        if (!Number.isFinite(date.getTime())) return null;
+        const strings = (value: unknown) => Array.isArray(value) ? value.filter(x => typeof x === 'string') : [];
+        return { ...data,
+          projectPurpose: strings(data.projectPurpose),
+          projectFeatures: strings(data.projectFeatures),
+          stylePreferences: strings(data.stylePreferences),
+          visitorActions: strings(data.visitorActions),
+          id: item.id, createdAt: date.toISOString() };
+      });
+      const visible = rows.filter(row => row !== null);
+      setLeads(visible);
+      setSelectedLead((lead: any) => lead ? visible.find(row => row.id === lead.id) ?? null : null);
+      setError(null);
       setLoading(false);
-    }
-  }, [pageSize, lastVisible]); // lastVisible needed for proper next page logic if called externally
-
-  useEffect(() => {
-    if (auth.currentUser) {
-      fetchLeads();
-    }
-  }, [pageSize, statusFilter, auth.currentUser]); // Re-fetch on filter change or if user ready
-
-  const fetchNextPage = () => {
-    if (hasNext) {
-      setPage(prev => prev + 1);
-      fetchLeads(true);
-    }
-  };
-
-  const fetchPrevPage = () => {
-    if (page > 1) {
-      setPage(prev => prev - 1);
-      // For simplicity in Firestore without library: reset to first page or just fetch again
-      // Real pagination back is harder, usually we store previous snapshots
-      fetchLeads(); // Reload first page or just fetch
-    }
-  };
+    }, err => {
+      setLeads([]);
+      setSelectedLead(null);
+      setSelectedIds(new Set());
+      setLoading(false);
+      setError(err.code === 'permission-denied'
+        ? 'Lead access denied. Check your verified account and admin permissions.'
+        : 'Could not load leads. Check your connection and retry.');
+    });
+  }, [session, revision]);
 
   const handleLogout = async () => {
     await signOut(auth);
     navigate('/admin/login');
   };
 
+  const today = format(currentTime, 'yyyy-MM-dd');
   useEffect(() => {
-    if (!auth.currentUser) return;
-    
-    // Real-time synchronization of stats and chart data
-    const qLeads = query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(100));
-    const unsubscribe = onSnapshot(qLeads, (snapshot) => {
-      // Calculate Stats
-      const allLeads = snapshot.docs.map(d => ({ ...d.data(), createdAt: (d.data().createdAt as Timestamp)?.toDate() }));
-      const total = allLeads.length;
-      const counts = allLeads.reduce((acc: any, curr: any) => {
-        acc[curr.status || 'new'] = (acc[curr.status || 'new'] || 0) + 1;
-        return acc;
-      }, { new: 0, pending: 0, completed: 0, rejected: 0 });
-      
-      setStats({
-        total,
-        new: counts.new,
-        pending: counts.pending,
-        completed: counts.completed,
-        rejected: counts.rejected
-      });
-
-      // Calculate Daily Leads Chart (Last 14 days)
-      const dailyDataMap: Record<string, number> = {};
-      const today = new Date();
-      for (let i = 13; i >= 0; i--) {
-        const d = new Date(today);
-        d.setDate(today.getDate() - i);
-        dailyDataMap[format(d, 'MMM dd')] = 0;
+    const counts = { total: leads.length, new: 0, pending: 0, completed: 0, rejected: 0 };
+    const days = new Map<string, number>();
+    for (let i = 13; i >= 0; i--) {
+      const day = new Date();
+      day.setDate(day.getDate() - i);
+      days.set(format(day, 'yyyy-MM-dd'), 0);
+    }
+    for (const lead of leads) {
+      const status = lead.status || 'new';
+      if (status === 'new' || status === 'pending' || status === 'completed' || status === 'rejected') {
+        counts[status]++;
       }
-
-      allLeads.forEach(lead => {
-        if (lead.createdAt) {
-          const day = format(lead.createdAt, 'MMM dd');
-          if (dailyDataMap[day] !== undefined) {
-            dailyDataMap[day]++;
-          }
-        }
-      });
-
-      setChartData(Object.entries(dailyDataMap).map(([day, count]) => ({ day, count })));
-    }, (err) => {
-      console.error("Stats sync error:", err);
-      handleFirestoreError(err, OperationType.LIST, 'leads');
-    });
-
-    return () => unsubscribe();
-  }, [auth.currentUser]);
+      const day = format(new Date(lead.createdAt), 'yyyy-MM-dd');
+      if (days.has(day)) days.set(day, days.get(day)! + 1);
+    }
+    setStats(counts);
+    setChartData(Array.from(days, ([date, count]) => ({
+      day: format(new Date(date + 'T12:00:00'), 'MMM dd'), count
+    })));
+  }, [leads, today]);
 
   const updateLeadStatus = async (docId: string, status: string) => {
     const path = `leads/${docId}`;
@@ -340,13 +187,12 @@ export default function AdminDashboard() {
         activities: [activity, ...activities].slice(0, 50) // Keep last 50 activities
       });
 
-      // No need to manually refresh leads if onSnapshot is used (but fetchLeads is manual for pagination)
       if (selectedLead && selectedLead.id === docId) {
         setSelectedLead({ ...selectedLead, status, activities: [activity, ...activities] });
       }
-      fetchLeads();
+
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
+      alert('Unable to update the lead status. Please retry.');
     }
   };
 
@@ -375,7 +221,7 @@ export default function AdminDashboard() {
       }
       await batch.commit();
       setSelectedIds(new Set());
-      fetchLeads();
+
       alert(`Updated ${selectedIds.size} leads to ${status}`);
     } catch (err) {
       console.error("Batch update failed", err);
@@ -401,7 +247,7 @@ export default function AdminDashboard() {
       // Update local state by removing deleted IDs
       setLeads(prev => prev.filter(l => !idsToDelete.includes(l.id)));
       setSelectedIds(new Set());
-      fetchStats();
+
       alert(`Deleted ${idsToDelete.length} inquiries.`);
     } catch (err: any) {
       console.error("Batch delete failed", err);
@@ -431,7 +277,7 @@ export default function AdminDashboard() {
 
   const handleExportCSV = () => {
     const headers = ['Date', 'Name', 'Email', 'Business', 'Phone', 'Status', 'Budget', 'Purpose'];
-    const rows = leads.map(l => [
+    const rows = processedLeads.map(l => [
       l.createdAt ? format(new Date(l.createdAt), 'yyyy-MM-dd') : '',
       l.fullName || '',
       l.email || '',
@@ -442,11 +288,11 @@ export default function AdminDashboard() {
       (l.projectPurpose || []).join(', ')
     ]);
 
-    let csvContent = "data:text/csv;charset=utf-8," 
+    const csvContent = ""
       + headers.join(",") + "\n"
       + rows.map(e => e.map(cell => `"${(cell || '').toString().replace(/"/g, '""')}"`).join(",")).join("\n");
 
-    const encodedUri = encodeURI(csvContent);
+    const encodedUri = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
     link.setAttribute("download", `leads_export_${format(new Date(), 'yyyy-MM-dd')}.csv`);
@@ -490,7 +336,7 @@ export default function AdminDashboard() {
       // Update local state immediately
       setLeads(prev => prev.filter(l => l.id !== id));
       if (selectedLead?.id === id) setSelectedLead(null);
-      fetchStats(); // Update stats
+
     } catch (err: any) {
       console.error("[Nexaris Admin] Failed to delete lead", err);
       alert("Failed to delete: " + (err.message || "Insufficient permissions"));
@@ -640,18 +486,21 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (!showTeamModal || !auth.currentUser) return;
+    if (!showTeamModal || !isOwner) return;
+    setAdmins([]);
+    setTeamError('');
 
     const q = query(collection(db, 'admins'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      setAdmins(snapshot.docs.map(d => ({ email: d.id, ...d.data() })));
+      const owner = session!.email!.toLowerCase();
+      setAdmins([{ email: owner }, ...snapshot.docs.filter(d => d.id !== owner).map(d => ({ email: d.id }))]);
     }, (err) => {
       console.error("Failed to fetch admins", err);
-      handleFirestoreError(err, OperationType.LIST, 'admins');
+      setTeamError('Unable to load the team. Close and reopen to retry.');
     });
 
     return () => unsubscribe();
-  }, [showTeamModal, auth.currentUser]);
+  }, [showTeamModal, isOwner, session]);
 
   const handleAddAdmin = async () => {
     if (!newAdminEmail.trim() || !newAdminEmail.includes('@')) {
@@ -775,17 +624,14 @@ export default function AdminDashboard() {
   // Filtered and sorted leads
   const processedLeads = leads
     .filter(l => {
-      const matchesSearch = (l.fullName || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
-        (l.businessName || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
-        (l.email || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
-        (l.phoneNumber || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
-        (l.budget || '').toLowerCase().includes((searchTerm || '').toLowerCase());
-      
+      const matchesSearch = [l.fullName, l.businessName, l.email, l.phoneNumber, l.budget, ...l.projectPurpose]
+        .some(value => String(value ?? '').toLowerCase().includes(searchTerm.trim().toLowerCase()));
+
       const priority = getPriority(l.budget).label.toLowerCase();
       const matchesPriority = priorityFilter === 'all' || priority === priorityFilter.toLowerCase();
       
       const matchesStarred = !starredOnly || l.isStarred;
-      
+      return (statusFilter === 'all' || l.status === statusFilter) && matchesSearch && matchesPriority && matchesStarred;
       return matchesSearch && matchesPriority && matchesStarred;
     })
     .sort((a, b) => {
@@ -797,7 +643,27 @@ export default function AdminDashboard() {
       return 0;
     });
 
-  const filteredLeads = processedLeads;
+  const totalLeads = processedLeads.length;
+  const totalPages = Math.max(1, Math.ceil(totalLeads / pageSize));
+  const hasNext = page < totalPages;
+  const fetchNextPage = () => setPage(p => Math.min(totalPages, p + 1));
+  const fetchPrevPage = () => setPage(p => Math.max(1, p - 1));
+  const filteredLeads = processedLeads.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => setPage(1), [searchTerm, statusFilter, priorityFilter, starredOnly, sortBy, pageSize]);
+  useEffect(() => setPage(p => Math.min(p, totalPages)), [totalPages]);
+  useEffect(() => setSelectedIds(new Set()), [page, searchTerm, statusFilter, priorityFilter, starredOnly, sortBy, pageSize]);
+
+  if (error || !session?.emailVerified || loading) {
+    return (
+      <main className="min-h-screen grid place-content-center gap-5 p-8 bg-neutral-950 text-white text-center">
+        <p role={error ? 'alert' : 'status'}>{error || 'Loading your dashboard…'}</p>
+        <div className="flex justify-center gap-6">
+          {error && <button className="underline" onClick={fetchLeads}>Retry</button>}
+          <button className="underline" onClick={handleLogout}>Log out</button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div className={`min-h-screen transition-colors duration-500 font-sans ${theme === 'dark' ? 'bg-[#050505] text-[#e0e0e0]' : 'bg-[#fcfcfa] text-[#1a1a1a]'}`}>
@@ -818,12 +684,12 @@ export default function AdminDashboard() {
                 <span className={`text-[10px] font-mono font-bold ${theme === 'dark' ? 'text-white' : 'text-black'}`}>{format(currentTime, 'HH:mm:ss')}</span>
               </div>
             </div>
-            <button 
+          {isOwner && <button
               onClick={() => setShowTeamModal(true)}
               className={`flex items-center gap-2 text-[9px] sm:text-[10px] uppercase tracking-widest font-black transition-all border px-3 py-1.5 sm:px-4 sm:py-2 ${theme === 'dark' ? 'text-[#666] border-[#222] hover:text-[#c5a059] hover:border-[#c5a059]/30' : 'text-[#999] border-[#eee] hover:text-[#c5a059] hover:border-[#c5a059]/30'}`}
             >
               Team
-            </button>
+          </button>}
             <button 
               onClick={toggleTheme}
               className={`p-1.5 sm:p-2 transition-all border rounded-md ${theme === 'dark' ? 'border-[#222] text-[#666] hover:text-[#c5a059]' : 'border-[#eee] text-[#999] hover:text-[#c5a059]'}`}
@@ -865,13 +731,6 @@ export default function AdminDashboard() {
              </div>
           </div>
         </header>
-
-        {error && (
-          <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] uppercase tracking-widest font-black flex justify-between items-center">
-            <span>{error}</span>
-            <button onClick={() => fetchLeads()} className="underline hover:text-white">Retry</button>
-          </div>
-        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 md:gap-6 mb-8 md:mb-10">
           <motion.div 
@@ -946,7 +805,7 @@ export default function AdminDashboard() {
                 ].map((type) => {
                   const count = leads.filter(l => {
                     const purposes = Array.isArray(l.projectPurpose) ? l.projectPurpose : [];
-                    return purposes.includes(type.label) || purposes.includes(`${type.label} Website`);
+                    return (type.label === 'E-commerce' && purposes.includes('E-commerce Store')) || purposes.includes(type.label) || purposes.includes(`${type.label} Website`);
                   }).length;
                   const percent = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
                   return (
@@ -1378,7 +1237,7 @@ export default function AdminDashboard() {
 
       {/* Team Management Modal */}
       <AnimatePresence>
-        {showTeamModal && (
+        {showTeamModal && isOwner && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <motion.div 
               initial={{ opacity: 0 }}
@@ -1432,7 +1291,7 @@ export default function AdminDashboard() {
 
                 <h3 className={`text-[10px] uppercase tracking-[0.2em] mb-4 font-black ${theme === 'dark' ? 'text-[#666]' : 'text-[#bbb]'}`}>Active Team</h3>
                 <div className={`border divide-y ${theme === 'dark' ? 'border-[#111] divide-[#111]' : 'border-[#eee] divide-[#eee]'}`}>
-                  {admins.length === 0 ? (
+                  {teamError ? <p role="alert">{teamError}</p> : admins.length === 0 ? (
                     <div className="p-10 text-center text-[#333] italic text-xs">Loading team members...</div>
                   ) : (
                     admins.map((admin) => (

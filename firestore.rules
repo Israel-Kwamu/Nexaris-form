@@ -1,91 +1,64 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // --- Global Safety Net ---
-    match /{document=**} {
-      allow read, write: if isSuperAdmin();
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+    function email() {
+      return request.auth.token.email.lower();
+    }
+    function owner() {
+      return verified() && email() == 'kwamuisrael@gmail.com';
+    }
+    function admin() {
+      return owner() || (verified() &&
+        exists(/databases/$(database)/documents/admins/$(email())));
     }
 
-    // --- Helpers ---
-    function isSignedIn() {
-      return request.auth != null;
+    match /admins/{address} {
+      allow get: if owner() || (verified() && email() == address);
+      allow list, delete: if owner();
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['email','role','createdAt','addedBy','lastLogin'])
+        && request.resource.data.email == address
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.role == 'admin' ||
+            (address == email() && request.resource.data.role == 'owner'));
     }
 
-    function isSuperAdmin() {
-      return request.auth != null && (
-        request.auth.uid == 'zHm5D5UXpEfGSYWm8F1MtSiNm0t2' || 
-        request.auth.token.get('email', '') == 'kwamuisrael@gmail.com' ||
-        (isSignedIn() && request.auth.token.email == 'kwamuisrael@gmail.com')
-      );
-    }
-
-    function isAdmin() {
-      return isSuperAdmin() || (
-        request.auth != null && 
-        request.auth.token.get('email', '') != '' &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.token.get('email', '')))
-      );
-    }
-
-    function isOwner() {
-      return isSuperAdmin();
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function isValidLead(data) {
-      return data.keys().hasAll(['fullName', 'email', 'createdAt']) &&
-             data.fullName is string && data.fullName.size() <= 200 &&
-             data.email is string && data.email.size() <= 200 &&
-             data.createdAt is timestamp &&
-             (!('status' in data) || data.status in ['new', 'pending', 'completed', 'rejected']) &&
-             (!('logoFile' in data) || data.logoFile is string && data.logoFile.size() <= 900000) &&
-             (!('internalNotes' in data) || data.internalNotes is string && data.internalNotes.size() <= 5000) &&
-             (!('isStarred' in data) || data.isStarred is bool) &&
-             (!('tags' in data) || data.tags is list) &&
-             (!('activities' in data) || data.activities is list) &&
-             (!('updatedAt' in data) || data.updatedAt is timestamp);
-    }
-
-    function isValidAdmin(data) {
-      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
-             data.email is string && data.email.size() <= 200 &&
-             data.role in ['owner', 'admin', 'editor'] &&
-             data.createdAt is timestamp;
-    }
-
-    // --- Collections ---
-
-    // Leads: Public can CREATE, only Admins can READ/UPDATE/DELETE
-    match /leads/{leadId} {
-      allow create: if isValidLead(incoming()) && incoming().createdAt == request.time;
-      
-      allow get, list: if isSuperAdmin() || isAdmin();
-      
-      allow update: if (isSuperAdmin() || isAdmin()) && 
-                    isValidLead(incoming()) && 
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'status', 'updatedAt', 'internalNotes', 'activities', 'isStarred', 'tags'
-                    ]);
-      
-      allow delete: if isSuperAdmin() || isAdmin();
-    }
-
-    // Admins: Whitelist of emails.
-    match /admins/{email} {
-      allow get, list: if isSuperAdmin() || isAdmin() || (isSignedIn() && request.auth.token.get('email', '') == email);
-      allow create, update: if isSuperAdmin() || isAdmin();
-      allow delete: if isSuperAdmin() || isAdmin();
+    match /leads/{id} {
+      function validInquiry(d) {
+        return d.keys().hasOnly([
+          'fullName','businessName','email','phoneNumber','countryCode','preferredContactMethod',
+          'whatDoesBusinessDo','describeProducts','targetAudience','uniqueAboutBusiness',
+          'projectPurpose','visitorActions','projectFeatures','hasLogo','logoFile','logoFileName',
+          'stylePreferences','ownDomain','contentNeeds','budget','launchDate','projectReadiness',
+          'agreeDeposit','status','createdAt','updatedAt'
+        ]) && d.status == 'new' && d.createdAt == request.time && d.updatedAt == request.time
+          && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 200
+          && d.email is string && d.email.size() <= 200 && d.email.matches('[^ @]+@[^ @]+[.][^ @]+')
+          && d.phoneNumber is string && d.phoneNumber.size() > 0 && d.businessName is string
+          && d.countryCode is string && d.preferredContactMethod is string
+          && d.whatDoesBusinessDo is string && d.describeProducts is string
+          && d.targetAudience is string && d.uniqueAboutBusiness is string
+          && d.projectPurpose is list && d.projectPurpose.size() > 0 && d.visitorActions is list
+          && d.projectFeatures is list && d.hasLogo is string && d.logoFile is string
+          && d.logoFile.size() <= 900000 && d.logoFileName is string && d.stylePreferences is list
+          && d.ownDomain is string && d.contentNeeds is string && d.budget is string
+          && d.launchDate is string && d.projectReadiness is string && d.agreeDeposit == true;
+      }
+      allow create: if validInquiry(request.resource.data);
+      allow read, delete: if admin();
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['status','updatedAt','internalNotes','activities','isStarred','tags'])
+        && request.resource.data.status in ['new','pending','completed','rejected']
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.get('isStarred', false) is bool
+        && request.resource.data.get('internalNotes', '') is string
+        && request.resource.data.get('internalNotes', '').size() <= 5000
+        && request.resource.data.get('activities', []) is list
+        && request.resource.data.get('tags', []) is list;
     }
   }
 }
